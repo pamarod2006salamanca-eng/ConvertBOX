@@ -17,7 +17,7 @@
         "height": 720,
         "minWidth": 760,
         "minHeight": 520,
-        "backgroundThrottling": "throttle"
+        "backgroundThrottling": "disabled"
       }
     ],
     "security": {
