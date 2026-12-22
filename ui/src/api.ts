@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { useEffect, useRef, useState } from "react";
 
 export type Category = "video" | "audio" | "image" | "document" | "sheet" | "slides" | "ebook" | "data" | "archive";
 export type Quality = "fast" | "best";
@@ -79,6 +80,30 @@ export interface DownloadRequest {
   subtitle: { code: string; auto: boolean } | null;
   folder: string | null;
 }
+export interface PdfSource {
+  path: string;
+  password: string | null;
+}
+export interface PdfInfo {
+  /** `locked` no se abre sin contraseña; `readonly` se lee, pero no se puede cambiar. */
+  access: "full" | "readonly" | "locked";
+  pages: number;
+  encrypted: boolean;
+  signed: boolean;
+  form: boolean;
+}
+export type PdfAction =
+  | { tool: "merge" | "unlock" | "text" }
+  | { tool: "organize"; pages: { page: number; turn: number }[] }
+  | { tool: "split"; by: { every: number } | { ranges: string } }
+  | { tool: "compress"; level: "screen" | "balanced" | "print" }
+  | { tool: "protect"; new_password: string }
+  | { tool: "images"; format: "jpg" | "png"; dpi: number }
+  | { tool: "ocr"; languages: string };
+export interface PdfRequest {
+  sources: PdfSource[];
+  action: PdfAction;
+}
 export interface HistoryEntry {
   input: string;
   title: string | null;
@@ -100,6 +125,9 @@ export const api = {
   upgradeEngine: (id: string) => invoke<void>("upgrade_engine", { id }),
   previewLink: (url: string, wholeList: boolean) => invoke<Preview>("preview_link", { url, wholeList }),
   downloadLinks: (requests: DownloadRequest[], outDir: string | null) => invoke<number[]>("download_links", { requests, outDir }),
+  pdfInfo: (source: PdfSource) => invoke<PdfInfo>("pdf_info", { source }),
+  pdfThumbnails: (source: PdfSource, first: number, count: number) => invoke<string[]>("pdf_thumbnails", { source, first, count }),
+  pdfRun: (requests: PdfRequest[], outDir: string | null) => invoke<number[]>("pdf_run", { requests, outDir }),
   reveal: (path: string) => invoke<void>("reveal", { path }),
   takeOpened: () => invoke<string[]>("take_opened"),
   history: () => invoke<HistoryEntry[]>("history"),
@@ -110,6 +138,26 @@ export const api = {
 export function on<T>(event: string, handler: (payload: T) => void): () => void {
   const stop = listen<T>(event, (e) => handler(e.payload));
   return () => void stop.then((f) => f());
+}
+
+/** Recibe los archivos que se sueltan en la ventana. Dice si hay algo encima. */
+export function useDrop(active: boolean, onFiles: (paths: string[]) => void): boolean {
+  const [over, setOver] = useState(false);
+  const latest = useRef(onFiles);
+  latest.current = onFiles;
+  useEffect(() => {
+    if (!active) return;
+    const stops = [
+      on("tauri://drag-enter", () => setOver(true)),
+      on("tauri://drag-leave", () => setOver(false)),
+      on<{ paths: string[] }>("tauri://drag-drop", ({ paths }) => {
+        setOver(false);
+        latest.current(paths);
+      }),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, [active]);
+  return over;
 }
 
 export const basename = (path: string) => path.split(/[\\/]/).pop() ?? path;

@@ -191,7 +191,7 @@ async fn redimensiona_sin_agrandar() {
     let out = tempfile::tempdir().unwrap();
     let video = fixtures().join("-vídeo ñ: 100% [1].mp4");
     for (side, expected) in [(160, "160,90"), (4000, "320,180")] {
-        let o = Options { max_side: Some(side), quality: Quality::Best };
+        let o = Options { max_side: Some(side), quality: Quality::Best, ..Default::default() };
         let f = convert(&video, "mp4", out.path(), o).await.unwrap();
         let size = tool("ffmpeg", "ffprobe", &["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", s(&f[0])]);
         assert_eq!(size, expected);

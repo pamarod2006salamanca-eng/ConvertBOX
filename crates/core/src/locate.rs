@@ -23,6 +23,8 @@ pub struct Package {
     pub winget: &'static str,
 }
 
+pub const GHOSTSCRIPT: &str = if cfg!(windows) { "gswin64c" } else { "gs" };
+
 pub static PACKAGES: &[Package] = &[
     Package {
         id: "ffmpeg",
@@ -106,6 +108,48 @@ pub static PACKAGES: &[Package] = &[
         dirs: &[],
         winget: "DenoLand.Deno",
     },
+    Package {
+        id: "mupdf",
+        label: "MuPDF",
+        purpose: "Páginas PDF a imágenes y texto",
+        program: "mutool",
+        brew: "mupdf-tools",
+        cask: false,
+        dirs: &[],
+        winget: "ArtifexSoftware.mutool",
+    },
+    Package {
+        id: "qpdf",
+        label: "qpdf",
+        purpose: "Unir, dividir y proteger PDF",
+        program: "qpdf",
+        brew: "qpdf",
+        cask: false,
+        dirs: &[],
+        winget: "QPDF.QPDF",
+    },
+    Package {
+        id: "ghostscript",
+        label: "Ghostscript",
+        purpose: "Comprimir PDF",
+        program: GHOSTSCRIPT,
+        brew: "ghostscript",
+        cask: false,
+        dirs: &[],
+        // No está en winget.
+        winget: "",
+    },
+    Package {
+        id: "tesseract",
+        label: "Tesseract",
+        purpose: "Reconocer texto en documentos escaneados",
+        program: "tesseract",
+        // Trae los idiomas e instala también el programa.
+        brew: "tesseract-lang",
+        cask: false,
+        dirs: &[],
+        winget: "UB-Mannheim.TesseractOCR",
+    },
 ];
 
 #[derive(Debug, Serialize)]
@@ -165,6 +209,9 @@ async fn manage(id: &str, action: &str, ctx: &JobContext, on_line: impl FnMut(&s
         .ok_or_else(|| Error::Invalid(format!("Motor desconocido: {id}")))?;
     let mut cmd;
     if cfg!(windows) {
+        if package.winget.is_empty() {
+            return Err(Error::Invalid(format!("Descarga {} desde su página oficial.", package.label)));
+        }
         cmd = runner::command("winget".as_ref());
         cmd.args([action, "--exact", "--id", package.winget]);
         cmd.args(["--accept-package-agreements", "--accept-source-agreements"]);

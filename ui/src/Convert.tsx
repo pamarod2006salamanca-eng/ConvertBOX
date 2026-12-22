@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, basename, bytes, on, seconds, type Category, type Inspected, type Job, type Quality, type Target } from "./api";
+import { api, basename, bytes, on, seconds, useDrop, type Category, type Inspected, type Job, type Quality, type Target } from "./api";
 
 interface Item extends Inspected {
   to: string;
@@ -40,14 +40,19 @@ function initialTarget(file: Inspected): string {
   return (favorite ?? usable[0] ?? file.targets[0])?.id ?? "";
 }
 
-export function Convert({ incoming, enginesVersion, goToEngines }: { incoming: string[]; enginesVersion: number; goToEngines: () => void }) {
+export function Convert({ active, incoming, enginesVersion, goToEngines }: {
+  /** Está en pantalla: solo entonces recibe lo que se arrastra a la ventana. */
+  active: boolean;
+  incoming: string[];
+  enginesVersion: number;
+  goToEngines: () => void;
+}) {
   const [items, setItems] = useState<Item[]>([]);
   // Aparte de la lista: un aviso puede llegar antes que la respuesta de `submit`.
   const [jobs, setJobs] = useState<Record<number, Job>>({});
   const [quality, setQuality] = useState<Quality>("fast");
   const [maxSide, setMaxSide] = useState<number | null>(null);
   const [outDir, setOutDir] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const paths = useRef<string[]>([]);
   paths.current = items.map((i) => i.path);
@@ -72,16 +77,7 @@ export function Convert({ incoming, enginesVersion, goToEngines }: { incoming: s
     return on("opened", take);
   }, []);
   useEffect(() => void add(incoming), [incoming]);
-  useEffect(() => on("tauri://drag-enter", () => setDragging(true)), []);
-  useEffect(() => on("tauri://drag-leave", () => setDragging(false)), []);
-  useEffect(
-    () =>
-      on<{ paths: string[] }>("tauri://drag-drop", ({ paths }) => {
-        setDragging(false);
-        void add(paths);
-      }),
-    [],
-  );
+  const dragging = useDrop(active, add);
   useEffect(() => {
     if (!enginesVersion || !paths.current.length) return;
     void api.inspect(paths.current).then((files) => {

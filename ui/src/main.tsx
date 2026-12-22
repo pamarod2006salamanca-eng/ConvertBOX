@@ -4,11 +4,13 @@ import { Convert } from "./Convert";
 import { Download } from "./Download";
 import { Engines } from "./Engines";
 import { History } from "./History";
+import { Pdf } from "./Pdf";
 import "./styles.css";
 
 const PAGES = [
   { id: "convert", label: "Convertir" },
   { id: "download", label: "Descargar" },
+  { id: "pdf", label: "PDF" },
   { id: "history", label: "Historial" },
   { id: "engines", label: "Motores" },
 ] as const;
@@ -33,7 +35,7 @@ function App() {
       <main>
         {/* Se oculta en vez de desmontarse para no perder la lista de archivos. */}
         <div hidden={page !== "convert"} className="page">
-          <Convert incoming={incoming} enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
+          <Convert active={page === "convert"} incoming={incoming} enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
         </div>
         <div hidden={page !== "download"} className="page">
           <Download
@@ -44,6 +46,9 @@ function App() {
               setPage("convert");
             }}
           />
+        </div>
+        <div hidden={page !== "pdf"} className="page">
+          <Pdf active={page === "pdf"} enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
         </div>
         {page === "history" && <History />}
         {page === "engines" && <Engines onInstalled={() => setEnginesVersion((v) => v + 1)} />}

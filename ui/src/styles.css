@@ -122,3 +122,39 @@ footer select, footer .folder { background: var(--bg); color: var(--ink); }
 .files.downloads li { grid-template-columns: minmax(0, 1fr) 120px 200px 24px; }
 .terms { color: var(--muted); }
 .downloads .reason { grid-column: 1 / -1; margin: 4px 0 0; color: var(--bad); user-select: text; overflow-wrap: anywhere; }
+
+/* PDF */
+.pdf h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf header button { flex: none; }
+.tabs { padding: 0 24px 12px; }
+.tabs .segmented { width: fit-content; max-width: 100%; flex-wrap: wrap; }
+.files.results { flex: none; max-height: 34%; }
+.files.docs.short { flex: none; max-height: 30%; }
+.files.docs li { display: flex; flex-wrap: wrap; }
+.docs .name { flex: 1; }
+.docs .idle { opacity: .55; }
+.docs form { display: flex; gap: 8px; }
+.docs .secondary { height: 28px; padding: 0 12px; }
+.docs .reason { width: 100%; margin: 0; color: var(--bad); }
+.pick { display: block; max-width: 100%; padding: 0; border: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picked .pick { color: var(--copper); font-weight: 600; }
+.order .remove:disabled { opacity: .3; }
+.docs input, footer input { height: 28px; width: 170px; padding: 0 9px; font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+footer input[type="number"] { width: 62px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 24px 8px; }
+.toolbar span { margin-right: auto; color: var(--muted); }
+.quiet:disabled { opacity: .4; pointer-events: none; }
+.pages { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 4px 24px 16px; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; align-content: start; }
+.pages li { position: relative; padding: 8px 8px 4px; border-radius: 9px; text-align: center; touch-action: none; }
+.pages li > div { position: relative; aspect-ratio: 1; }
+.pages img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 1px 4px #0002; transition: rotate .15s; pointer-events: none; }
+.pages small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.editable li:hover { background: var(--panel); }
+.pages .chosen { background: color-mix(in srgb, var(--copper) 16%, transparent); box-shadow: inset 0 0 0 1.5px var(--copper); }
+.pages .moving { opacity: .4; }
+.pages .before::before, .pages .after::after { content: ""; position: absolute; top: 4px; bottom: 4px; width: 3px; border-radius: 3px; background: var(--copper); }
+.pages .before::before { left: -6.5px; }
+.pages .after::after { right: -6.5px; }
+@media (prefers-reduced-motion: reduce) { .pages img { transition: none; } }
+/* Si no cabe en la fila, el botón principal baja y sigue a la derecha. */
+footer .primary { margin-left: auto; }

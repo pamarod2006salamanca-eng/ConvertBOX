@@ -47,14 +47,39 @@ impl Engine for NativeImage {
         let (input, options) = (task.input.to_path_buf(), task.options.clone());
         let (from, to) = (task.from, task.to);
         let output = task.work_dir.join(format!("out.{to}"));
-        tokio::task::spawn_blocking(move || {
-            // mozjpeg avisa de los errores con un pánico.
-            std::panic::catch_unwind(|| convert(&input, from, to, &output, &options).map(|_| vec![output]))
-                .unwrap_or_else(|_| Err(err("imagen dañada o no admitida")))
-        })
-        .await
-        .map_err(err)?
+        convert_file(input, from, to, output.clone(), options).await?;
+        Ok(vec![output])
     }
+}
+
+pub async fn convert_file(input: PathBuf, from: &'static str, to: &'static str, output: PathBuf, options: Options) -> Result<()> {
+    tokio::task::spawn_blocking(move || {
+        // mozjpeg avisa de los errores con un pánico.
+        std::panic::catch_unwind(|| convert(&input, from, to, &output, &options))
+            .unwrap_or_else(|_| Err(err("imagen dañada o no admitida")))
+    })
+    .await
+    .map_err(err)?
+}
+
+/// La imagen ya derecha, con su tamaño. Si la cámara la guardó girada, crea al
+/// lado una copia que no depende de esa etiqueta; si no, devuelve la misma.
+pub async fn upright(input: PathBuf, from: &'static str) -> Result<(PathBuf, u32, u32)> {
+    let read = |file: &Path| {
+        let mut reader = ImageReader::open(file)?;
+        reader.set_format(format(from)?);
+        let mut decoder = reader.into_decoder().map_err(err)?;
+        let (w, h) = decoder.dimensions();
+        Ok::<_, Error>((w, h, decoder.orientation().map_err(err)?))
+    };
+    let (w, h, orientation) = read(&input)?;
+    if orientation == Orientation::NoTransforms {
+        return Ok((input, w, h));
+    }
+    let fixed = input.with_file_name(format!("derecha.{from}"));
+    convert_file(input, from, from, fixed.clone(), Options { quality: Quality::Best, ..Default::default() }).await?;
+    let (w, h, _) = read(&fixed)?;
+    Ok((fixed, w, h))
 }
 
 fn format(id: &str) -> Result<ImageFormat> {

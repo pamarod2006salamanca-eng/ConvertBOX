@@ -35,6 +35,8 @@ pub struct Options {
     pub quality: Quality,
     /// Límite en píxeles del lado mayor. Nunca agranda.
     pub max_side: Option<u32>,
+    /// Resolución al convertir páginas en imágenes.
+    pub dpi: Option<u32>,
 }
 
 /// Lo que un trabajo en marcha necesita para avisar del avance y cancelarse.

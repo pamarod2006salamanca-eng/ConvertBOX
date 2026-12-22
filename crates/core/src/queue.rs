@@ -58,7 +58,7 @@ impl Queue {
         }
     }
 
-    pub fn converter(&self) -> &Converter {
+    pub fn converter(&self) -> &Arc<Converter> {
         &self.converter
     }
 

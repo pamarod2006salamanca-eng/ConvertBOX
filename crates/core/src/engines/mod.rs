@@ -7,6 +7,7 @@ mod ffmpeg;
 mod fonts;
 mod libreoffice;
 mod magick;
+pub(crate) mod mupdf;
 mod native_image;
 mod pandoc;
 mod sevenzip;
@@ -16,6 +17,7 @@ pub use data::Data;
 pub use ffmpeg::Ffmpeg;
 pub use libreoffice::LibreOffice;
 pub use magick::Magick;
+pub use mupdf::Mupdf;
 pub use native_image::NativeImage;
 pub use pandoc::Pandoc;
 pub use sevenzip::SevenZip;
@@ -56,6 +58,8 @@ pub fn all() -> Vec<Box<dyn Engine>> {
         Box::new(Ffmpeg),
         Box::new(LibreOffice::default()),
         Box::new(Pandoc),
+        // Antes que Calibre: con el mismo coste gana el primero.
+        Box::new(Mupdf),
         Box::new(Calibre),
         Box::new(SevenZip),
         Box::new(Data),

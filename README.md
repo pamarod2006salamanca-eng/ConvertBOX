@@ -21,7 +21,7 @@ cargo test --test descargas -- --ignored                        # descargas real
 cargo run -p transmuta-core --example enlace -- URL             # qué se sabe de un enlace
 ```
 
-En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-dlp deno` y `brew install --cask libreoffice calibre`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
+En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-dlp deno qpdf mupdf-tools ghostscript tesseract-lang` y `brew install --cask libreoffice calibre`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
 
 ## Decisiones medidas en un M3
 
@@ -52,3 +52,14 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 - **Calidad**: hasta 1080p se prefiere H.264, que se abre en todas partes. Por encima, AV1.
 - **Vista previa**: su información se guarda una hora y se reutiliza al descargar, lo que ahorra unos segundos.
 - **Subtítulos automáticos**: hay que pedir también los del autor (`--write-subs`). Si no, yt-dlp borra el archivo `.srt` después de incrustarlo.
+
+## PDF
+
+`tools/pdf.rs` reúne las herramientas y `engines/mupdf.rs` las conversiones entre PDF, imágenes y texto.
+
+- **Contraseñas**: pasan a los motores en un archivo de la carpeta privada del trabajo, nunca como argumento, porque los argumentos los ve cualquier programa. No se guardan en el historial.
+- **Restricciones del autor**: si un PDF se abre pero no permite cambios, se pide su contraseña de permisos. No se saltan.
+- **Comprimir**: se prueba qpdf (sin pérdida) y Ghostscript, y se guarda el menor. Si no ahorra un 3 %, se avisa y no se crea nada. Los formularios no pasan por Ghostscript, que los estropea.
+- **Umbral de Ghostscript** (`DownsampleThreshold=1.1`): de fábrica solo reduce las fotos que superan 1,5 veces la resolución del nivel. Una foto de 794 KB no bajaba nada; ahora queda en 120 KB.
+- **OCR**: solo se leen las páginas sin texto. El texto se añade invisible encima, y el aspecto de la página no cambia.
+- **Firmas digitales**: cualquier cambio las invalida, y la pantalla lo avisa.

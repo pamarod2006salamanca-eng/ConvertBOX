@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, basename, bytes, clock, on, seconds, type DownloadFormat, type DownloadRequest, type Job, type Preview } from "./api";
+import { api, basename, bytes, clock, on, type DownloadFormat, type DownloadRequest, type Job, type Preview } from "./api";
+import { JobRow } from "./JobRow";
 
 interface Row {
   id: number;
@@ -282,47 +283,23 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
       <ul className="files downloads">
         {rows.map((row) => {
           const job = jobOf(row);
-          const progress = job.state === "running" ? job.progress : job.state === "done" ? 1 : 0;
           const { request } = row;
+          const file = job.state === "done" ? job.outputs[0] : undefined;
+          const limit = request.res ? `, ${request.folder ? "hasta " : ""}${request.res}p` : "";
           return (
-            <li key={row.id} className={job.state}>
-              <div className="name">
-                <span title={request.url}>{request.title}</span>
-                <small>{request.format === "mp4" ? `MP4${request.res ? `, ${request.folder ? "hasta " : ""}${request.res}p` : ""}` : request.format.toUpperCase()}</small>
-              </div>
-              <i
-                className={`arrow ${job.state === "running" && progress === 0 ? "waiting" : ""}`}
-                style={{ "--p": progress } as React.CSSProperties}
-                role={job.state === "running" ? "progressbar" : undefined}
-                aria-valuenow={job.state === "running" ? Math.round(progress * 100) : undefined}
-              />
-              <div className="status" aria-live="polite">
-                {job.state === "running" && (progress >= 0.99 ? "Preparando" : progress > 0 ? `${Math.round(progress * 100)} %` : "En espera")}
-                {job.state === "done" && (
-                  <>
-                    <button className="link" onClick={() => onConvert([job.outputs[0]])}>Convertir</button>
-                    <button
-                      className="link"
-                      onClick={() => api.reveal(job.outputs[0]).catch(() => setError(`«${basename(job.outputs[0])}» ya no está donde se guardó.`))}
-                    >
-                      Mostrar
-                    </button>
-                    {seconds(job.seconds)}
-                  </>
-                )}
-                {job.state === "cancelled" && "Cancelada"}
-                {job.state === "failed" && "Error"}
-                {(job.state === "failed" || job.state === "cancelled") && <button className="link" onClick={() => retry(row)}>Reintentar</button>}
-              </div>
-              <button
-                className="remove"
-                aria-label={job.state === "running" ? `Cancelar ${request.title}` : `Quitar ${request.title}`}
-                onClick={() => (job.state === "running" ? void api.cancel(row.id) : setRows((old) => old.filter((r) => r.id !== row.id)))}
-              >
-                ✕
-              </button>
-              {job.state === "failed" && <p className="reason">{job.error}</p>}
-            </li>
+            <JobRow
+              key={row.id}
+              title={request.title}
+              tip={request.url}
+              detail={request.format === "mp4" ? `MP4${limit}` : request.format.toUpperCase()}
+              job={job}
+              onCancel={() => void api.cancel(row.id)}
+              onRetry={() => void retry(row)}
+              onRemove={() => setRows((old) => old.filter((r) => r.id !== row.id))}
+              onError={setError}
+            >
+              {file && <button className="link" onClick={() => onConvert([file])}>Convertir</button>}
+            </JobRow>
           );
         })}
       </ul>

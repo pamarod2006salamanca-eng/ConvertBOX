@@ -9,7 +9,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, SemaphorePermit};
 
 pub struct Converter {
     engines: Vec<Box<dyn Engine>>,
@@ -36,6 +36,14 @@ impl Converter {
     pub fn new(engines: Vec<Box<dyn Engine>>) -> Self {
         let total_cores = crate::cores();
         Self { engines, cores: Semaphore::new(total_cores), total_cores }
+    }
+
+    /// Espera a que haya `cores` núcleos libres y los reserva.
+    pub async fn permit(&self, cores: usize, ctx: &JobContext) -> Result<SemaphorePermit<'_>> {
+        tokio::select! {
+            p = self.cores.acquire_many(cores.min(self.total_cores) as u32) => Ok(p.expect("el semáforo no se cierra")),
+            _ = ctx.cancel.cancelled() => Err(Error::Cancelled),
+        }
     }
 
     fn edges(&self, only_available: bool) -> Vec<Edge> {
@@ -103,11 +111,8 @@ impl Converter {
             for (j, file) in files.iter().enumerate() {
                 let dir = work.path().join(format!("{i}-{j}"));
                 std::fs::create_dir(&dir)?;
-                let weight = engine.weight(edge.conversion.to).clamp(1, self.total_cores) as u32;
-                let _permit = tokio::select! {
-                    p = self.cores.acquire_many(weight) => p.expect("el semáforo no se cierra"),
-                    _ = ctx.cancel.cancelled() => return Err(Error::Cancelled),
-                };
+                let weight = engine.weight(edge.conversion.to).max(1);
+                let _permit = self.permit(weight, ctx).await?;
                 let task = Task {
                     input: file,
                     title: stem,
@@ -153,6 +158,9 @@ fn sensible(from: &Format, to: &Format) -> bool {
         (Video, Image) => to.id == "gif",
         (Image, Video) => from.id == "gif",
         (Document | Ebook, Document | Ebook) => true,
+        // Una imagen por página, pasando por PDF.
+        (Document | Ebook | Slides, Image) => matches!(to.id, "jpg" | "png"),
+        (Image, Document) => to.id == "pdf",
         (Sheet, Sheet | Data) | (Data, Data | Sheet) => true,
         (Sheet, Document) => matches!(to.id, "pdf" | "html"),
         (Slides, Slides) => true,

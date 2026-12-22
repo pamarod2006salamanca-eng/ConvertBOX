@@ -2,6 +2,7 @@
 
 mod history;
 
+use base64::{Engine as _, prelude::BASE64_STANDARD as BASE64};
 use history::{Entry, History};
 use serde::Serialize;
 use std::{
@@ -21,7 +22,10 @@ use transmuta_core::{
     formats::Format,
     locate,
     queue::{Event, Queue, Request, State as JobState},
-    tools::download::{self, Downloader},
+    tools::{
+        download::{self, Downloader},
+        pdf,
+    },
 };
 
 /// Tope al soltar una carpeta, para no congelar la ventana con un disco entero.
@@ -139,6 +143,40 @@ async fn download_links(
 }
 
 #[tauri::command]
+async fn pdf_info(source: pdf::Source) -> Result<pdf::Info, String> {
+    pdf::info(&source, &JobContext::silent()).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pdf_thumbnails(source: pdf::Source, first: usize, count: usize) -> Result<Vec<String>, String> {
+    let images = pdf::thumbnails(&source, first, count, 300, &JobContext::silent()).await.map_err(|e| e.to_string())?;
+    Ok(images.iter().map(|png| format!("data:image/png;base64,{}", BASE64.encode(png))).collect())
+}
+
+/// Sin carpeta indicada, guarda junto al primer archivo.
+#[tauri::command]
+async fn pdf_run(
+    requests: Vec<pdf::Request>,
+    out_dir: Option<PathBuf>,
+    queue: State<'_, Queue>,
+    pending: State<'_, Pending>,
+) -> Result<Vec<u64>, ()> {
+    let mut pending = pending.lock().unwrap();
+    Ok(requests
+        .into_iter()
+        .map(|request| {
+            let input = request.sources.first().map(|s| s.path.clone()).unwrap_or_default();
+            let dir = out_dir.clone().or_else(|| input.parent().map(Into::into)).unwrap_or_default();
+            let started = Started { input, title: None, to: request.action.label().into() };
+            let converter = queue.converter().clone();
+            let id = queue.spawn(move |ctx| async move { pdf::run(&converter, &request, &dir, &ctx).await });
+            pending.insert(id, started);
+            id
+        })
+        .collect())
+}
+
+#[tauri::command]
 fn cancel(id: u64, queue: State<'_, Queue>) {
     queue.cancel(id);
 }
@@ -246,7 +284,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            inspect, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, reveal, take_opened, history, clear_history
+            inspect, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, reveal, take_opened, history, clear_history
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo abrir la ventana")
