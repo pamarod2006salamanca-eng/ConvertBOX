@@ -1,12 +1,14 @@
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Convert } from "./Convert";
+import { Download } from "./Download";
 import { Engines } from "./Engines";
 import { History } from "./History";
 import "./styles.css";
 
 const PAGES = [
   { id: "convert", label: "Convertir" },
+  { id: "download", label: "Descargar" },
   { id: "history", label: "Historial" },
   { id: "engines", label: "Motores" },
 ] as const;
@@ -16,6 +18,8 @@ function App() {
   const [page, setPage] = useState<Page>("convert");
   // Cambia al instalar un motor, para volver a preguntar qué se puede convertir.
   const [enginesVersion, setEnginesVersion] = useState(0);
+  // Archivos que otra pantalla manda a convertir.
+  const [incoming, setIncoming] = useState<string[]>([]);
   return (
     <div className="app">
       <nav aria-label="Secciones">
@@ -29,7 +33,17 @@ function App() {
       <main>
         {/* Se oculta en vez de desmontarse para no perder la lista de archivos. */}
         <div hidden={page !== "convert"} className="page">
-          <Convert enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
+          <Convert incoming={incoming} enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
+        </div>
+        <div hidden={page !== "download"} className="page">
+          <Download
+            enginesVersion={enginesVersion}
+            goToEngines={() => setPage("engines")}
+            onConvert={(paths) => {
+              setIncoming(paths);
+              setPage("convert");
+            }}
+          />
         </div>
         {page === "history" && <History />}
         {page === "engines" && <Engines onInstalled={() => setEnginesVersion((v) => v + 1)} />}

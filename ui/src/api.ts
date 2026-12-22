@@ -37,8 +37,51 @@ export interface Engine {
   purpose: string;
   path: string | null;
 }
+export interface VideoQuality {
+  res: number;
+  label: string;
+  size: number | null;
+  /** Se abre con el reproductor del sistema. */
+  compatible: boolean;
+}
+export interface Subtitle {
+  code: string;
+  name: string;
+  auto: boolean;
+}
+export interface ListEntry {
+  url: string;
+  title: string;
+  duration: number | null;
+  item: number | null;
+}
+export type Preview =
+  | {
+      kind: "video";
+      url: string;
+      title: string;
+      channel: string | null;
+      duration: number | null;
+      thumbnail: string | null;
+      qualities: VideoQuality[];
+      audioSize: number | null;
+      subtitles: Subtitle[];
+      inList: boolean;
+    }
+  | { kind: "list"; url: string; title: string; channel: string | null; entries: ListEntry[]; hidden: number; truncated: boolean };
+export type DownloadFormat = "mp4" | "m4a" | "mp3" | "opus";
+export interface DownloadRequest {
+  url: string;
+  title: string;
+  item: number | null;
+  format: DownloadFormat;
+  res: number | null;
+  subtitle: { code: string; auto: boolean } | null;
+  folder: string | null;
+}
 export interface HistoryEntry {
   input: string;
+  title: string | null;
   to: string;
   outputs: string[];
   error: string | null;
@@ -54,6 +97,9 @@ export const api = {
   pickFolder: () => invoke<string | null>("pick_folder"),
   engines: () => invoke<Engine[]>("engines"),
   installEngine: (id: string) => invoke<void>("install_engine", { id }),
+  upgradeEngine: (id: string) => invoke<void>("upgrade_engine", { id }),
+  previewLink: (url: string, wholeList: boolean) => invoke<Preview>("preview_link", { url, wholeList }),
+  downloadLinks: (requests: DownloadRequest[], outDir: string | null) => invoke<number[]>("download_links", { requests, outDir }),
   reveal: (path: string) => invoke<void>("reveal", { path }),
   takeOpened: () => invoke<string[]>("take_opened"),
   history: () => invoke<HistoryEntry[]>("history"),
@@ -76,6 +122,13 @@ export function bytes(n: number): string {
     i++;
   }
   return `${n.toLocaleString("es", { maximumFractionDigits: n < 10 && i > 0 ? 1 : 0 })} ${units[i]}`;
+}
+
+/** Duración como 2:26 o 1:02:26. */
+export function clock(s: number): string {
+  const parts = [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60];
+  if (!parts[0]) parts.shift();
+  return parts.map((p, i) => (i ? String(p).padStart(2, "0") : p)).join(":");
 }
 
 export const seconds = (s: number) =>

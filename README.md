@@ -1,6 +1,6 @@
 # Transmuta
 
-Conversor de archivos de escritorio para macOS y Windows. Todo se procesa en local.
+Conversor de archivos y descargador de vídeos de escritorio para macOS y Windows. Todo se procesa en local; solo usan Internet las descargas y la instalación de motores.
 
 ## Estructura
 
@@ -17,9 +17,11 @@ npm install
 npm run tauri dev                    # desarrollo
 npm run tauri build -- --bundles app # app de macOS
 cargo test                           # necesita todos los motores
+cargo test --test descargas -- --ignored                        # descargas reales
+cargo run -p transmuta-core --example enlace -- URL             # qué se sabe de un enlace
 ```
 
-En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip` y `brew install --cask libreoffice calibre`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
+En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-dlp deno` y `brew install --cask libreoffice calibre`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
 
 ## Decisiones medidas en un M3
 
@@ -41,3 +43,12 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip` y `
 - **Red**: Pandoc descarga las imágenes enlazadas. Se le asigna un proxy inexistente para que nada salga del equipo.
 - **FB2** pasa siempre por Calibre, porque Pandoc borra las tablas.
 - **PDF a Word** usa Calibre: deja párrafos editables, pero pierde las tablas. LibreOffice conserva el aspecto con cajas de texto sueltas.
+
+## Descargas
+
+`tools/download.rs` maneja yt-dlp. Solo admite enlaces `http` y `https`, y no usa cuentas, cookies ni la configuración de yt-dlp del equipo. Tampoco salta el DRM.
+
+- **Cuando YouTube falla**, lo normal es que haya cambiado: se actualiza yt-dlp desde la app.
+- **Calidad**: hasta 1080p se prefiere H.264, que se abre en todas partes. Por encima, AV1.
+- **Vista previa**: su información se guarda una hora y se reutiliza al descargar, lo que ahorra unos segundos.
+- **Subtítulos automáticos**: hay que pedir también los del autor (`--write-subs`). Si no, yt-dlp borra el archivo `.srt` después de incrustarlo.

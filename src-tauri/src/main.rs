@@ -21,12 +21,20 @@ use transmuta_core::{
     formats::Format,
     locate,
     queue::{Event, Queue, Request, State as JobState},
+    tools::download::{self, Downloader},
 };
 
 /// Tope al soltar una carpeta, para no congelar la ventana con un disco entero.
 const MAX_FILES: usize = 2000;
 
-type Pending = Arc<Mutex<HashMap<u64, Request>>>;
+type Pending = Arc<Mutex<HashMap<u64, Started>>>;
+
+/// Lo que el historial necesita de un trabajo en marcha.
+struct Started {
+    input: PathBuf,
+    title: Option<String>,
+    to: String,
+}
 
 /// Archivos recibidos con «Abrir con» que la interfaz aún no ha recogido.
 #[derive(Default)]
@@ -90,8 +98,41 @@ async fn submit(requests: Vec<Request>, queue: State<'_, Queue>, pending: State<
     Ok(requests
         .into_iter()
         .map(|request| {
-            let id = queue.submit(request.clone());
-            pending.insert(id, request);
+            let started = Started { input: request.input.clone(), title: None, to: request.to.clone() };
+            let id = queue.submit(request);
+            pending.insert(id, started);
+            id
+        })
+        .collect())
+}
+
+#[tauri::command]
+async fn preview_link(url: String, whole_list: bool, downloader: State<'_, Arc<Downloader>>) -> Result<download::Preview, String> {
+    downloader.preview(&url, whole_list, &JobContext::silent()).await.map_err(|e| e.to_string())
+}
+
+/// Sin carpeta indicada, guarda en Descargas.
+#[tauri::command]
+async fn download_links(
+    requests: Vec<download::Request>,
+    out_dir: Option<PathBuf>,
+    app: AppHandle,
+    queue: State<'_, Queue>,
+    pending: State<'_, Pending>,
+    downloader: State<'_, Arc<Downloader>>,
+) -> Result<Vec<u64>, String> {
+    let out_dir = match out_dir {
+        Some(dir) => dir,
+        None => app.path().download_dir().map_err(|e| e.to_string())?,
+    };
+    let mut pending = pending.lock().unwrap();
+    Ok(requests
+        .into_iter()
+        .map(|request| {
+            let started = Started { input: PathBuf::from(&request.url), title: Some(request.title.clone()), to: String::new() };
+            let (downloader, dir) = (downloader.inner().clone(), out_dir.clone());
+            let id = queue.spawn(move |ctx| async move { downloader.download(&request, &dir, &ctx).await });
+            pending.insert(id, started);
             id
         })
         .collect())
@@ -130,6 +171,13 @@ async fn install_engine(id: String, app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn upgrade_engine(id: String, app: AppHandle) -> Result<(), String> {
+    locate::upgrade(&id, &JobContext::silent(), |line| drop(app.emit("install", line)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn reveal(path: PathBuf) -> Result<(), String> {
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
@@ -154,8 +202,8 @@ fn on_event(app: &AppHandle, event: Event) {
     if finished {
         let pending = app.state::<Pending>();
         let mut pending = pending.lock().unwrap();
-        if let Some(request) = pending.remove(&event.id) {
-            record(app, request, &event.state);
+        if let Some(started) = pending.remove(&event.id) {
+            record(app, started, &event.state);
         }
         if pending.is_empty() {
             notify_if_away(app);
@@ -164,20 +212,20 @@ fn on_event(app: &AppHandle, event: Event) {
     let _ = app.emit("job", event);
 }
 
-fn record(app: &AppHandle, request: Request, state: &JobState) {
+fn record(app: &AppHandle, started: Started, state: &JobState) {
     let (outputs, error, seconds) = match state {
         JobState::Done { outputs, seconds } => (outputs.clone(), None, Some(*seconds)),
         JobState::Failed { error } => (vec![], Some(error.clone()), None),
         _ => return,
     };
     let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    app.state::<History>().add(Entry { input: request.input, to: request.to, outputs, error, seconds, at });
+    app.state::<History>().add(Entry { input: started.input, title: started.title, to: started.to, outputs, error, seconds, at });
 }
 
 fn notify_if_away(app: &AppHandle) {
     let focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
     if !focused {
-        let _ = app.notification().builder().title("Transmuta").body("Han terminado todas las conversiones.").show();
+        let _ = app.notification().builder().title("Transmuta").body("Ha terminado todo lo que estaba en marcha.").show();
     }
 }
 
@@ -193,11 +241,12 @@ fn main() {
             let args = std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists());
             app.state::<Opened>().0.lock().unwrap().extend(args);
             app.manage(History::open(app.path().app_data_dir()?.join("historial.json")));
+            app.manage(Arc::new(Downloader::new()));
             app.manage(Queue::new(Converter::default(), move |event| on_event(&handle, event)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            inspect, submit, cancel, pick_files, pick_folder, engines, install_engine, reveal, take_opened, history, clear_history
+            inspect, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, reveal, take_opened, history, clear_history
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo abrir la ventana")

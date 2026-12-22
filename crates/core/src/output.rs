@@ -43,6 +43,48 @@ pub fn place(file: &Path, dir: &Path, stem: &str, ext: &str) -> Result<PathBuf> 
     unreachable!()
 }
 
+/// Como `place`, pero varios archivos comparten el nombre: un vídeo y sus
+/// subtítulos. Cada uno trae su extensión.
+pub fn place_together(files: &[(PathBuf, String)], dir: &Path, stem: &str) -> Result<Vec<PathBuf>> {
+    let stem = (0..)
+        .map(|n| if n == 0 { stem.to_string() } else { format!("{stem} ({n})") })
+        .find(|stem| files.iter().all(|(_, ext)| !dir.join(format!("{stem}.{ext}")).exists()))
+        .expect("siempre queda un número libre");
+    files.iter().map(|(file, ext)| place(file, dir, &stem, ext)).collect()
+}
+
+/// Convierte un título cualquiera en un nombre de archivo válido en macOS y Windows.
+pub fn file_name(title: &str) -> String {
+    let clean: String = title
+        .chars()
+        .map(|c| match c {
+            '"' => '\'',
+            '/' | '\\' | ':' | '|' => '-',
+            '*' | '?' | '<' | '>' => ' ',
+            c if c.is_control() => ' ',
+            c => c,
+        })
+        .collect();
+    let mut name = String::new();
+    for word in clean.split_whitespace() {
+        // El sistema admite 255 bytes; se deja sitio para la extensión y el número.
+        if name.len() + word.len() > 180 {
+            if name.is_empty() {
+                name.extend(word.chars().take(45));
+            }
+            break;
+        }
+        if !name.is_empty() {
+            name.push(' ');
+        }
+        name += word;
+    }
+    // Un punto delante lo ocultaría, y Windows no admite puntos al final.
+    let name = name.trim_matches(['.', ' ']);
+    let reserved = ["con", "prn", "aux", "nul"].contains(&name.to_lowercase().as_str());
+    if name.is_empty() { "video".into() } else if reserved { format!("{name}_") } else { name.into() }
+}
+
 /// Pone la entrada en `dir` con un nombre inofensivo, para programas que
 /// interpretan caracteres como `%`, `[` o `:` en las rutas.
 pub fn stage(input: &Path, dir: &Path, name: &str) -> Result<()> {
@@ -76,5 +118,25 @@ mod tests {
             assert_eq!(placed.file_name().unwrap(), expected);
             assert!(placed.join("a").is_file());
         }
+    }
+
+    #[test]
+    fn un_titulo_se_vuelve_nombre_valido() {
+        assert_eq!(file_name("¿Qué? AC/DC: \"Live\"  1|2"), "¿Qué AC-DC- 'Live' 1-2");
+        assert_eq!(file_name("../../etc/passwd"), "-..-etc-passwd");
+        assert_eq!(file_name("..."), "video");
+        assert_eq!(file_name("CON"), "CON_");
+        assert!(file_name(&"palabra ".repeat(80)).len() <= 180);
+        assert!(file_name(&"語".repeat(200)).len() <= 180);
+    }
+
+    #[test]
+    fn video_y_subtitulos_comparten_nombre() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("v.es.srt"), "de antes").unwrap();
+        let files: Vec<_> = ["mp4", "es.srt"].map(|ext| (dir.path().join(format!("nuevo.{ext}")), ext.to_string())).into();
+        files.iter().for_each(|(f, _)| fs::write(f, "x").unwrap());
+        let placed = place_together(&files, dir.path(), "v").unwrap();
+        assert_eq!(placed, [dir.path().join("v (1).mp4"), dir.path().join("v (1).es.srt")]);
     }
 }

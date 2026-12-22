@@ -9,12 +9,12 @@ export function Engines({ onInstalled }: { onInstalled: () => void }) {
   useEffect(() => void api.engines().then(setEngines), []);
   useEffect(() => on<string>("install", setLine), []);
 
-  async function install(id: string) {
+  async function install(id: string, action = api.installEngine) {
     setInstalling(id);
     setError(null);
-    setLine("Preparando la instalación…");
+    setLine("Preparando…");
     try {
-      await api.installEngine(id);
+      await action(id);
       onInstalled();
     } catch (e) {
       setError(String(e));
@@ -41,7 +41,12 @@ export function Engines({ onInstalled }: { onInstalled: () => void }) {
               <small>{installing === e.id ? line : e.purpose}</small>
             </div>
             {e.path ? (
-              <div className="status ok" title={e.path}>Instalado</div>
+              <div className="status ok" title={e.path}>
+                {installing === e.id ? "Actualizando…" : "Instalado"}
+                {e.id === "ytdlp" && installing === null && (
+                  <button className="link" onClick={() => install(e.id, api.upgradeEngine)}>Actualizar</button>
+                )}
+              </div>
             ) : (
               <button className="primary" disabled={installing !== null} onClick={() => install(e.id)}>
                 {installing === e.id ? "Instalando…" : "Instalar"}

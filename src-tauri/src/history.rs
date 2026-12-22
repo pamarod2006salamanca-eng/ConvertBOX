@@ -1,4 +1,4 @@
-//! Historial de conversiones, en un archivo JSON.
+//! Historial de conversiones y descargas, en un archivo JSON.
 
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, sync::Mutex};
@@ -8,6 +8,9 @@ const MAX: usize = 500;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
     pub input: PathBuf,
+    /// Título de una descarga, cuyo `input` es un enlace.
+    #[serde(default)]
+    pub title: Option<String>,
     pub to: String,
     pub outputs: Vec<PathBuf>,
     pub error: Option<String>,

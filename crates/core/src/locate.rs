@@ -86,6 +86,26 @@ pub static PACKAGES: &[Package] = &[
         dirs: &[r"C:\Program Files\7-Zip"],
         winget: "7zip.7zip",
     },
+    Package {
+        id: "ytdlp",
+        label: "yt-dlp",
+        purpose: "Descargas de YouTube y otros sitios",
+        program: "yt-dlp",
+        brew: "yt-dlp",
+        cask: false,
+        dirs: &[],
+        winget: "yt-dlp.yt-dlp",
+    },
+    Package {
+        id: "deno",
+        label: "Deno",
+        purpose: "yt-dlp lo necesita para YouTube",
+        program: "deno",
+        brew: "deno",
+        cask: false,
+        dirs: &[],
+        winget: "DenoLand.Deno",
+    },
 ];
 
 #[derive(Debug, Serialize)]
@@ -130,6 +150,15 @@ pub fn require(package: &str, program: &str) -> Result<PathBuf> {
 }
 
 pub async fn install(id: &str, ctx: &JobContext, on_line: impl FnMut(&str) + Send) -> Result<()> {
+    manage(id, "install", ctx, on_line).await
+}
+
+/// Los sitios de vídeo cambian a menudo, y yt-dlp deja de funcionar si no se actualiza.
+pub async fn upgrade(id: &str, ctx: &JobContext, on_line: impl FnMut(&str) + Send) -> Result<()> {
+    manage(id, "upgrade", ctx, on_line).await
+}
+
+async fn manage(id: &str, action: &str, ctx: &JobContext, on_line: impl FnMut(&str) + Send) -> Result<()> {
     let package = PACKAGES
         .iter()
         .find(|p| p.id == id)
@@ -137,14 +166,14 @@ pub async fn install(id: &str, ctx: &JobContext, on_line: impl FnMut(&str) + Sen
     let mut cmd;
     if cfg!(windows) {
         cmd = runner::command("winget".as_ref());
-        cmd.args(["install", "--exact", "--id", package.winget]);
+        cmd.args([action, "--exact", "--id", package.winget]);
         cmd.args(["--accept-package-agreements", "--accept-source-agreements"]);
     } else {
         let brew = find("", "brew")
             .ok_or_else(|| Error::Invalid("Hace falta Homebrew (https://brew.sh) para instalar motores.".into()))?;
         cmd = runner::command(&brew);
         let kind = if package.cask { "--cask" } else { "--formula" };
-        cmd.args(["install", kind, package.brew]).env("HOMEBREW_NO_ANALYTICS", "1");
+        cmd.args([action, kind, package.brew]).env("HOMEBREW_NO_ANALYTICS", "1");
     }
     runner::run(package.label, cmd, ctx, on_line).await
 }

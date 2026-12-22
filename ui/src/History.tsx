@@ -23,13 +23,13 @@ export function History() {
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       {entries.length === 0 ? (
-        <p className="hint">Aquí aparecerán tus conversiones. Vaciar el historial no borra ningún archivo.</p>
+        <p className="hint">Aquí aparecerán tus conversiones y descargas. Vaciar el historial no borra ningún archivo.</p>
       ) : (
         <ul className="files history">
           {entries.map((e) => (
             <li key={`${e.at}-${e.input}`} className={e.error ? "failed" : "done"}>
               <div className="name">
-                <span title={e.input}>{basename(e.input)}</span>
+                <span title={e.input}>{e.title ?? basename(e.input)}</span>
                 <small>{when.format(e.at)}</small>
               </div>
               <div className="result">{e.error ? "Error" : e.outputs.length > 1 ? `${e.outputs.length} archivos` : basename(e.outputs[0] ?? "")}</div>

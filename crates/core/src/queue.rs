@@ -1,6 +1,6 @@
 //! Cola de trabajos: arranca, informa y cancela.
 
-use crate::{Error, JobContext, Options, convert::Converter};
+use crate::{Error, JobContext, Options, Result, convert::Converter};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -62,18 +62,29 @@ impl Queue {
         &self.converter
     }
 
-    /// Encola y devuelve el identificador. Debe llamarse dentro de tokio.
+    /// Encola una conversión y devuelve su identificador.
     pub fn submit(&self, request: Request) -> u64 {
+        let converter = self.converter.clone();
+        self.spawn(move |ctx| async move {
+            let dir = request.out_dir.clone().or_else(|| request.input.parent().map(Into::into)).unwrap_or_default();
+            converter.convert(&request.input, &request.to, &dir, &request.options, &ctx).await
+        })
+    }
+
+    /// Pone en marcha cualquier trabajo. Debe llamarse dentro de tokio.
+    pub fn spawn<F>(&self, work: impl FnOnce(JobContext) -> F) -> u64
+    where
+        F: Future<Output = Result<Vec<PathBuf>>> + Send + 'static,
+    {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let cancel = CancellationToken::new();
         self.running.lock().unwrap().insert(id, cancel.clone());
 
-        let (converter, running, listener) = (self.converter.clone(), self.running.clone(), self.listener.clone());
-        let ctx = JobContext::new(cancel, throttled(id, listener.clone()));
+        let (running, listener) = (self.running.clone(), self.listener.clone());
+        let work = work(JobContext::new(cancel, throttled(id, listener.clone())));
         tokio::spawn(async move {
             let started = Instant::now();
-            let dir = request.out_dir.clone().or_else(|| request.input.parent().map(Into::into)).unwrap_or_default();
-            let result = converter.convert(&request.input, &request.to, &dir, &request.options, &ctx).await;
+            let result = work.await;
             running.lock().unwrap().remove(&id);
             listener(Event {
                 id,

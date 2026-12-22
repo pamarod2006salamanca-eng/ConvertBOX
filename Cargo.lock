@@ -4850,6 +4850,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "toml",
+ "url",
  "webp",
  "zip",
 ]

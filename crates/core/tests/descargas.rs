@@ -1,0 +1,153 @@
+//! Descargas reales de cortos libres de la Blender Foundation. Necesitan
+//! Internet, así que solo se ejecutan con `cargo test --test descargas -- --ignored`.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio_util::sync::CancellationToken;
+use transmuta_core::{
+    Error, JobContext, locate,
+    tools::download::{Downloader, Format, Preview, Request, SubtitleChoice},
+};
+
+const CAMINANDES: &str = "https://www.youtube.com/watch?v=Z4C82eyhwgU";
+const LISTA: &str = "https://www.youtube.com/playlist?list=PLa1F2ddGya_8I8QCMCKlQUOQpgOga2nZ-";
+
+fn request(format: Format, res: Option<u32>) -> Request {
+    Request { url: CAMINANDES.into(), title: "Caminandes 2: ¿Gran/Dillama?".into(), item: None, format, res, subtitle: None, folder: None }
+}
+
+fn probe(file: &Path) -> String {
+    let ffprobe = locate::find("ffmpeg", "ffprobe").unwrap();
+    let out = Command::new(ffprobe)
+        .args(["-v", "error", "-show_entries", "stream=codec_name,height:format=duration", "-of", "compact"])
+        .arg(file)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{file:?}");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "necesita Internet"]
+async fn video_con_subtitulos_y_sin_pisar() {
+    let dir = tempfile::tempdir().unwrap();
+    let downloader = Downloader::new();
+    let preview = downloader.preview(CAMINANDES, false, &JobContext::silent()).await.unwrap();
+    let Preview::Video { title, qualities, subtitles, in_list, .. } = &preview else { panic!("{preview:?}") };
+    assert!(title.contains("Caminandes") && !in_list);
+    assert!(qualities.iter().any(|q| q.label == "1080p" && q.compatible && q.size.is_some()), "{qualities:?}");
+    let subtitle = subtitles.first().expect("sin subtítulos");
+
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let ctx = JobContext::new(CancellationToken::new(), move |p| log.lock().unwrap().push(p));
+    let mut r = request(Format::Mp4, Some(360));
+    r.subtitle = Some(SubtitleChoice { code: subtitle.code.clone(), auto: subtitle.auto });
+    let files = downloader.download(&r, dir.path(), &ctx).await.unwrap();
+    assert_eq!(files.len(), 2);
+    let info = probe(&files[0]);
+    assert!(info.contains("h264|height=360") && info.contains("aac") && info.contains("mov_text"), "{info}");
+    assert!(fs::read_to_string(&files[1]).unwrap().contains("-->"));
+    let seen = seen.lock().unwrap();
+    assert!(seen.len() > 3 && seen.is_sorted() && *seen.last().unwrap() > 0.9, "{seen:?}");
+
+    let again = downloader.download(&r, dir.path(), &JobContext::silent()).await.unwrap();
+    assert!(again.iter().all(|f| f.to_string_lossy().contains("(1).")), "{again:?}");
+    assert_eq!(names(dir.path()).len(), 4);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "necesita Internet"]
+async fn solo_audio_en_cada_formato() {
+    let dir = tempfile::tempdir().unwrap();
+    let downloader = Arc::new(Downloader::new());
+    let mut set = tokio::task::JoinSet::new();
+    for (format, codec) in [(Format::M4a, "aac"), (Format::Mp3, "mp3"), (Format::Opus, "opus")] {
+        let (downloader, out) = (downloader.clone(), dir.path().to_path_buf());
+        set.spawn(async move {
+            let mut r = request(format, None);
+            r.folder = Some("Mi lista: 1/2".into());
+            let file = downloader.download(&r, &out, &JobContext::silent()).await.unwrap().remove(0);
+            let info = probe(&file);
+            assert!(info.contains(codec) && !info.contains("h264") && info.contains("duration=14"), "{info}");
+            // La carátula viaja dentro.
+            assert!(info.contains("jpeg") || info.contains("png"), "{codec} sin carátula: {info}");
+        });
+    }
+    while let Some(result) = set.join_next().await {
+        result.unwrap();
+    }
+    assert_eq!(names(dir.path()), ["Mi lista- 1-2"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "necesita Internet"]
+async fn lista_y_enlace_dentro_de_una_lista() {
+    let downloader = Downloader::new();
+    let Preview::List { entries, title, .. } = downloader.preview(LISTA, false, &JobContext::silent()).await.unwrap() else { panic!() };
+    assert!(!title.is_empty() && entries.len() > 1);
+    let mixed = format!("{}&list={}", entries[0].url, LISTA.split('=').next_back().unwrap());
+    let one = downloader.preview(&mixed, false, &JobContext::silent()).await.unwrap();
+    assert!(matches!(one, Preview::Video { in_list: true, .. }), "{one:?}");
+    let whole = downloader.preview(&mixed, true, &JobContext::silent()).await.unwrap();
+    assert!(matches!(whole, Preview::List { .. }), "{whole:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "necesita Internet"]
+async fn enlaces_que_no_sirven() {
+    let downloader = Downloader::new();
+    for (link, expected) in [
+        ("https://www.youtube.com/watch?v=aaaaaaaaaaa", "no está disponible"),
+        ("https://example.com/", "ningún vídeo"),
+        ("https://no-existe.invalid/v", "conexión"),
+        ("file:///etc/passwd", "no parece un enlace"),
+    ] {
+        let e = downloader.preview(link, false, &JobContext::silent()).await.expect_err(link).to_string();
+        println!("{link} → {e}");
+        assert!(e.contains(expected), "{link}: {e}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "necesita Internet"]
+async fn cancelar_no_deja_restos() {
+    let dir = tempfile::tempdir().unwrap();
+    let downloader = Downloader::new();
+    let cancel = CancellationToken::new();
+    let stop = cancel.clone();
+    // Cancela en cuanto empiezan a llegar datos.
+    let ctx = JobContext::new(cancel, move |p| if p > 0.02 { stop.cancel() });
+    let e = downloader.download(&request(Format::Mp4, Some(1080)), dir.path(), &ctx).await.unwrap_err();
+    assert!(matches!(e, Error::Cancelled), "{e}");
+    assert_eq!(names(dir.path()), Vec::<String>::new());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let out = Command::new("/bin/ps").args(["-axo", "command"]).output().unwrap();
+    let here: PathBuf = dir.path().into();
+    assert!(!String::from_utf8_lossy(&out.stdout).contains(here.to_str().unwrap()), "quedan procesos vivos");
+}
+
+/// Hay sitios que publican varios vídeos bajo un mismo enlace: se piden por su posición.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "necesita Internet"]
+async fn un_video_por_su_posicion_en_la_lista() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut r = request(Format::Opus, None);
+    r.url = "https://www.youtube.com/playlist?list=PLa1F2ddGya_8NhFM-rx_xh5SlIGbHyrZZ".into();
+    r.item = Some(1);
+    let file = Downloader::new().download(&r, dir.path(), &JobContext::silent()).await.unwrap().remove(0);
+    let info = probe(&file);
+    assert!(info.contains("duration=1") && info.contains("opus"), "{info}");
+    assert_eq!(names(dir.path()).len(), 1);
+}

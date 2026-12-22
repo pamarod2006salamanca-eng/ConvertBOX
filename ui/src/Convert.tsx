@@ -40,7 +40,7 @@ function initialTarget(file: Inspected): string {
   return (favorite ?? usable[0] ?? file.targets[0])?.id ?? "";
 }
 
-export function Convert({ enginesVersion, goToEngines }: { enginesVersion: number; goToEngines: () => void }) {
+export function Convert({ incoming, enginesVersion, goToEngines }: { incoming: string[]; enginesVersion: number; goToEngines: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   // Aparte de la lista: un aviso puede llegar antes que la respuesta de `submit`.
   const [jobs, setJobs] = useState<Record<number, Job>>({});
@@ -71,6 +71,7 @@ export function Convert({ enginesVersion, goToEngines }: { enginesVersion: numbe
     take();
     return on("opened", take);
   }, []);
+  useEffect(() => void add(incoming), [incoming]);
   useEffect(() => on("tauri://drag-enter", () => setDragging(true)), []);
   useEffect(() => on("tauri://drag-leave", () => setDragging(false)), []);
   useEffect(
