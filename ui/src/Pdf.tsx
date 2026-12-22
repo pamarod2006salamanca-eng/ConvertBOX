@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, basename, bytes, on, useDrop, type Inspected, type Job, type PdfAction, type PdfInfo, type PdfRequest, type PdfSource } from "./api";
+import { Choice } from "./Choice";
 import { JobRow } from "./JobRow";
 import { PageGrid, original, type Sheet } from "./PageGrid";
 
@@ -350,21 +351,6 @@ export function Pdf({ active, enginesVersion, goToEngines }: { active: boolean; 
         <span className="spacer" />
         <button className="primary" disabled={!enough || missing.length > 0} onClick={go}>{verb}</button>
       </footer>
-    </div>
-  );
-}
-
-function Choice<T extends string>({ label, value, options, onChange }: {
-  label: string;
-  value: T;
-  options: readonly (readonly [T, string])[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
-      {options.map(([id, text]) => (
-        <button key={id} role="radio" aria-checked={value === id} onClick={() => onChange(id)}>{text}</button>
-      ))}
     </div>
   );
 }

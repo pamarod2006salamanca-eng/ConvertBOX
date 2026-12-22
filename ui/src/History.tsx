@@ -23,7 +23,7 @@ export function History() {
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       {entries.length === 0 ? (
-        <p className="hint">Aquí aparecerá lo que conviertas, descargues o hagas con tus PDF. Vaciar el historial no borra ningún archivo.</p>
+        <p className="hint">Aquí aparecerá todo lo que hagas con tus archivos. Vaciar el historial no borra ningún archivo.</p>
       ) : (
         <ul className="files history">
           {entries.map((e) => (

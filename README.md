@@ -63,3 +63,14 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 - **Umbral de Ghostscript** (`DownsampleThreshold=1.1`): de fábrica solo reduce las fotos que superan 1,5 veces la resolución del nivel. Una foto de 794 KB no bajaba nada; ahora queda en 120 KB.
 - **OCR**: solo se leen las páginas sin texto. El texto se añade invisible encima, y el aspecto de la página no cambia.
 - **Firmas digitales**: cualquier cambio las invalida, y la pantalla lo avisa.
+
+## Edición
+
+`tools/edit` aplica los cambios siempre en el mismo orden: giro, espejo, encuadre y tamaño. `media.rs` se ocupa de vídeo y audio, `photo.rs` de las imágenes y `metadata.rs` de la limpieza sin recomprimir.
+
+- **Copiar antes que recodificar**: girar un MP4 o MOV solo cambia una etiqueta. Recortar desde un fotograma completo, silenciar o igualar el volumen tampoco tocan la imagen.
+- **Cortes al copiar**: se salta un segundo antes del fotograma completo y se descarta el resto a la salida. Solo con el salto de entrada, MKV y AVI empiezan en un fotograma anterior. Cuenta cuándo se decodifica el fotograma, no cuándo se ve; MKV no lo dice y se estima. Al final pueden sobrar unos pocos fotogramas (menos de 0,25 s en las pruebas).
+- **Peso máximo**: el vídeo prueba primero por hardware y, si se pasa, x264 en dos pasadas con correcciones. El hardware se desvió un 44 % con poco margen (20 s de 1080p a 700 kbps). Siempre sale en MP4.
+- **HDR**: se conserva en HEVC de 10 bits si el formato lo admite; si no, se adapta el color. También al convertir.
+- **Volumen**: se lleva a −16 LUFS con una ganancia fija y un límite de picos de −1,5 dBTP.
+- **Vista previa**: la ventana abre el archivo directamente y solo tiene permiso para los que se han abierto en Editar. Si no entiende el formato, enseña fotogramas sueltos y no se puede reproducir.

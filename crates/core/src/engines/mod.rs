@@ -3,12 +3,12 @@
 
 mod calibre;
 mod data;
-mod ffmpeg;
+pub(crate) mod ffmpeg;
 mod fonts;
 mod libreoffice;
-mod magick;
+pub(crate) mod magick;
 pub(crate) mod mupdf;
-mod native_image;
+pub(crate) mod native_image;
 mod pandoc;
 mod sevenzip;
 

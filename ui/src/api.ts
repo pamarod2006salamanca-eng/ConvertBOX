@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 
@@ -104,6 +104,41 @@ export interface PdfRequest {
   sources: PdfSource[];
   action: PdfAction;
 }
+export interface MediaInfo {
+  kind: "video" | "audio" | "image";
+  width: number;
+  height: number;
+  duration: number | null;
+  sound: boolean;
+  /** Un GIF o WebP con movimiento. */
+  animated: boolean;
+}
+/** Fracciones del ancho y del alto, ya girados. */
+export interface Crop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** Se aplican en este orden: giro, espejo, encuadre y tamaño. */
+export interface Edits {
+  start: number | null;
+  end: number | null;
+  lossless: boolean;
+  turn: number;
+  mirror: boolean;
+  crop: Crop | null;
+  maxSide: number | null;
+  sound: "keep" | "level" | "mute";
+  maxBytes: number | null;
+  gif: number | null;
+  clean: boolean;
+  quality: Quality;
+}
+export interface EditRequest {
+  path: string;
+  edits: Edits;
+}
 export interface HistoryEntry {
   input: string;
   title: string | null;
@@ -128,6 +163,12 @@ export const api = {
   pdfInfo: (source: PdfSource) => invoke<PdfInfo>("pdf_info", { source }),
   pdfThumbnails: (source: PdfSource, first: number, count: number) => invoke<string[]>("pdf_thumbnails", { source, first, count }),
   pdfRun: (requests: PdfRequest[], outDir: string | null) => invoke<number[]>("pdf_run", { requests, outDir }),
+  editInfo: (path: string) => invoke<MediaInfo>("edit_info", { path }),
+  editPreview: (path: string, at: number) => invoke<string>("edit_preview", { path, at }),
+  editStrip: (path: string, count: number) => invoke<string[]>("edit_strip", { path, count }),
+  editRun: (requests: EditRequest[], outDir: string | null) => invoke<number[]>("edit_run", { requests, outDir }),
+  /** Dirección para enseñar un archivo que `editInfo` ya ha leído. */
+  fileUrl: (path: string) => convertFileSrc(path),
   reveal: (path: string) => invoke<void>("reveal", { path }),
   takeOpened: () => invoke<string[]>("take_opened"),
   history: () => invoke<HistoryEntry[]>("history"),
@@ -177,6 +218,19 @@ export function clock(s: number): string {
   const parts = [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60];
   if (!parts[0]) parts.shift();
   return parts.map((p, i) => (i ? String(p).padStart(2, "0") : p)).join(":");
+}
+
+/** Punto exacto de un vídeo: 0:03,20. */
+export function stamp(s: number): string {
+  const hundredths = Math.round(s * 100);
+  return `${clock(Math.floor(hundredths / 100))},${String(hundredths % 100).padStart(2, "0")}`;
+}
+
+/** Lee «3», «0:03,20» o «1:02:03.5». */
+export function parseStamp(text: string): number | null {
+  const parts = text.trim().replace(",", ".").split(":");
+  if (parts.length > 3 || !parts.every((p) => /^\d+(\.\d*)?$/.test(p.trim()))) return null;
+  return parts.reduce((total, p) => total * 60 + Number(p), 0);
 }
 
 export const seconds = (s: number) =>

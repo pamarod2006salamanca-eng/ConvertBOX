@@ -65,20 +65,12 @@ pub async fn convert_file(input: PathBuf, from: &'static str, to: &'static str, 
 /// La imagen ya derecha, con su tamaño. Si la cámara la guardó girada, crea al
 /// lado una copia que no depende de esa etiqueta; si no, devuelve la misma.
 pub async fn upright(input: PathBuf, from: &'static str) -> Result<(PathBuf, u32, u32)> {
-    let read = |file: &Path| {
-        let mut reader = ImageReader::open(file)?;
-        reader.set_format(format(from)?);
-        let mut decoder = reader.into_decoder().map_err(err)?;
-        let (w, h) = decoder.dimensions();
-        Ok::<_, Error>((w, h, decoder.orientation().map_err(err)?))
-    };
-    let (w, h, orientation) = read(&input)?;
+    let (w, h, orientation) = measure(&input, from)?;
     if orientation == Orientation::NoTransforms {
         return Ok((input, w, h));
     }
     let fixed = input.with_file_name(format!("derecha.{from}"));
     convert_file(input, from, from, fixed.clone(), Options { quality: Quality::Best, ..Default::default() }).await?;
-    let (w, h, _) = read(&fixed)?;
     Ok((fixed, w, h))
 }
 
@@ -86,7 +78,14 @@ fn format(id: &str) -> Result<ImageFormat> {
     ImageFormat::from_extension(id).ok_or_else(|| err(format!("formato no admitido: {id}")))
 }
 
-fn convert(input: &Path, from: &str, to: &str, output: &Path, options: &Options) -> Result<()> {
+/// Una imagen ya derecha, con lo que la acompaña.
+pub struct Loaded {
+    pub image: DynamicImage,
+    pub icc: Option<Vec<u8>>,
+    pub exif: Option<Vec<u8>>,
+}
+
+pub fn load(input: &Path, from: &str) -> Result<Loaded> {
     let mut reader = ImageReader::open(input)?;
     reader.set_format(format(from)?);
     let mut limits = Limits::default();
@@ -105,13 +104,34 @@ fn convert(input: &Path, from: &str, to: &str, output: &Path, options: &Options)
             let _ = Orientation::remove_from_exif_chunk(chunk);
         }
     }
+    Ok(Loaded { image, icc, exif })
+}
 
+/// Tamaño ya derecho y giro que pide la etiqueta de la cámara.
+pub fn measure(input: &Path, from: &str) -> Result<(u32, u32, Orientation)> {
+    let mut reader = ImageReader::open(input)?;
+    reader.set_format(format(from)?);
+    let mut decoder = reader.into_decoder().map_err(err)?;
+    let (w, h) = decoder.dimensions();
+    let orientation = decoder.orientation().map_err(err)?;
+    let sideways = matches!(orientation, Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH);
+    Ok(if sideways { (h, w, orientation) } else { (w, h, orientation) })
+}
+
+fn convert(input: &Path, from: &str, to: &str, output: &Path, options: &Options) -> Result<()> {
+    let Loaded { mut image, icc, exif } = load(input, from)?;
     let limit = if to == "ico" { Some(options.max_side.unwrap_or(256).min(256)) } else { options.max_side };
     if let Some(limit) = limit {
         image = shrink(image, limit)?;
     }
 
-    let bytes = encode(&image, to, options.quality)?;
+    let best = options.quality == Quality::Best;
+    let quality = match (to, best) {
+        (_, true) => 95.0,
+        ("webp", _) => 82.0,
+        _ => 85.0,
+    };
+    let bytes = encode(&image, to, quality, best)?;
     std::fs::write(output, embed(bytes, to, icc, exif)?)?;
     Ok(())
 }
@@ -133,26 +153,25 @@ pub fn shrink(image: DynamicImage, max_side: u32) -> Result<DynamicImage> {
     Ok(out)
 }
 
-fn encode(image: &DynamicImage, to: &str, quality: Quality) -> Result<Vec<u8>> {
-    let best = quality == Quality::Best;
+/// `full_color` guarda el color de cada píxel en JPG, sin agruparlos.
+pub fn encode(image: &DynamicImage, to: &str, quality: f32, full_color: bool) -> Result<Vec<u8>> {
     match to {
         "jpg" => {
             let rgb = flatten(image);
             let mut c = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_RGB);
             c.set_size(rgb.width() as usize, rgb.height() as usize);
-            if best {
-                c.set_quality(95.0);
+            if full_color {
+                c.set_quality(quality);
                 c.set_chroma_sampling_pixel_sizes((1, 1), (1, 1));
             } else {
                 c.set_fastest_defaults();
-                c.set_quality(85.0);
+                c.set_quality(quality);
             }
             let mut c = c.start_compress(Vec::new())?;
             c.write_scanlines(&rgb)?;
             Ok(c.finish()?)
         }
         "webp" => {
-            let quality = if best { 95.0 } else { 82.0 };
             let data = if image.color().has_alpha() {
                 let rgba = image.to_rgba8();
                 webp::Encoder::from_rgba(&rgba, rgba.width(), rgba.height()).encode_simple(false, quality)
@@ -191,7 +210,7 @@ fn flatten(image: &DynamicImage) -> RgbImage {
 }
 
 /// Conserva el perfil de color y los datos de la foto (fecha, cámara…).
-fn embed(bytes: Vec<u8>, to: &str, icc: Option<Vec<u8>>, exif: Option<Vec<u8>>) -> Result<Vec<u8>> {
+pub fn embed(bytes: Vec<u8>, to: &str, icc: Option<Vec<u8>>, exif: Option<Vec<u8>>) -> Result<Vec<u8>> {
     if icc.is_none() && exif.is_none() {
         return Ok(bytes);
     }

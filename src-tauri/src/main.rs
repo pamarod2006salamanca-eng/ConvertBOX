@@ -24,6 +24,7 @@ use transmuta_core::{
     queue::{Event, Queue, Request, State as JobState},
     tools::{
         download::{self, Downloader},
+        edit,
         pdf,
     },
 };
@@ -150,7 +151,7 @@ async fn pdf_info(source: pdf::Source) -> Result<pdf::Info, String> {
 #[tauri::command]
 async fn pdf_thumbnails(source: pdf::Source, first: usize, count: usize) -> Result<Vec<String>, String> {
     let images = pdf::thumbnails(&source, first, count, 300, &JobContext::silent()).await.map_err(|e| e.to_string())?;
-    Ok(images.iter().map(|png| format!("data:image/png;base64,{}", BASE64.encode(png))).collect())
+    Ok(images.iter().map(|b| data_url(b)).collect())
 }
 
 /// Sin carpeta indicada, guarda junto al primer archivo.
@@ -174,6 +175,58 @@ async fn pdf_run(
             id
         })
         .collect())
+}
+
+/// Lee el archivo y permite que la ventana lo muestre: solo los que se abren para
+/// editar, nunca una carpeta.
+#[tauri::command]
+async fn edit_info(path: PathBuf, app: AppHandle) -> Result<edit::Info, String> {
+    let info = edit::info(&path, &JobContext::silent()).await.map_err(|e| e.to_string())?;
+    app.asset_protocol_scope().allow_file(&path).map_err(|e| e.to_string())?;
+    Ok(info)
+}
+
+/// Imagen o fotograma, para lo que la ventana no sabe abrir.
+#[tauri::command]
+async fn edit_preview(path: PathBuf, at: f64, queue: State<'_, Queue>) -> Result<String, String> {
+    let converter = queue.converter().clone();
+    edit::preview(&converter, &path, at, &JobContext::silent()).await.map(|b| data_url(&b)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn edit_strip(path: PathBuf, count: usize) -> Result<Vec<String>, String> {
+    let images = edit::strip(&path, count.clamp(1, 40), &JobContext::silent()).await.map_err(|e| e.to_string())?;
+    Ok(images.iter().map(|b| data_url(b)).collect())
+}
+
+/// Sin carpeta indicada, guarda junto al original.
+#[tauri::command]
+async fn edit_run(
+    requests: Vec<edit::Request>,
+    out_dir: Option<PathBuf>,
+    queue: State<'_, Queue>,
+    pending: State<'_, Pending>,
+) -> Result<Vec<u64>, ()> {
+    let mut pending = pending.lock().unwrap();
+    Ok(requests
+        .into_iter()
+        .map(|request| {
+            let dir = out_dir.clone().or_else(|| request.path.parent().map(Into::into)).unwrap_or_default();
+            let started = Started { input: request.path.clone(), title: None, to: "Editar".into() };
+            let converter = queue.converter().clone();
+            let id = queue.spawn(move |ctx| async move { edit::run(&converter, &request, &dir, &ctx).await });
+            pending.insert(id, started);
+            id
+        })
+        .collect())
+}
+
+fn data_url(image: &[u8]) -> String {
+    if image.is_empty() {
+        return String::new();
+    }
+    let kind = if image.starts_with(b"\x89PNG") { "png" } else { "jpeg" };
+    format!("data:image/{kind};base64,{}", BASE64.encode(image))
 }
 
 #[tauri::command]
@@ -284,7 +337,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            inspect, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, reveal, take_opened, history, clear_history
+            inspect, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, reveal, take_opened, history, clear_history
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo abrir la ventana")

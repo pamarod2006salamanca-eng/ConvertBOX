@@ -4,12 +4,12 @@ use super::{Engine, Task, pairs};
 use crate::{Error, JobContext, Options, Quality, Result, graph::Conversion, locate, runner};
 use async_trait::async_trait;
 use serde::Deserialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tokio::sync::OnceCell;
 
 pub struct Ffmpeg;
 
-const NAME: &str = "FFmpeg";
+pub const NAME: &str = "FFmpeg";
 const VIDEO: &[&str] = &["mp4", "mkv", "mov", "webm", "avi", "wmv", "flv", "mpg", "ts", "3gp"];
 const AUDIO: &[&str] = &["mp3", "m4a", "wav", "flac", "ogg", "opus", "aiff", "wma", "ac3"];
 /// Un GIF guarda cada fotograma casi entero: más largo es inmanejable.
@@ -39,73 +39,124 @@ impl Engine for Ffmpeg {
     }
 
     async fn run(&self, task: &Task<'_>, ctx: &JobContext) -> Result<Vec<PathBuf>> {
-        let ffmpeg = locate::require("ffmpeg", "ffmpeg")?;
-        let probe = probe(task, ctx).await?;
+        let probe = probe(task.input, ctx).await?;
         let hardware = hardware_h264(ctx).await;
         let output = task.work_dir.join(format!("out.{}", task.to));
-
-        let mut cmd = runner::command(&ffmpeg);
-        cmd.args(["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]);
-        cmd.args(["-protocol_whitelist", "file", "-i"]).arg(file_url(task.input));
-        cmd.args(plan(&probe, task.from, task.to, task.options, hardware)?).arg(file_url(&output));
-
-        let duration = probe.duration();
-        runner::run(NAME, cmd, ctx, |line| {
-            let micros = line.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok());
-            if let (Some(us), Some(total)) = (micros, duration) {
-                ctx.progress((us / 1e6 / total) as f32);
-            }
-        })
-        .await?;
+        let args = plan(&probe, task.from, task.to, task.options, hardware)?;
+        run(&[], task.input, &args, &output, probe.duration(), ctx).await?;
         Ok(vec![output])
     }
 }
 
+/// Lanza FFmpeg y sigue su avance. `before` son opciones de lectura.
+pub async fn run(before: &[String], input: &Path, args: &[String], output: &Path, duration: Option<f64>, ctx: &JobContext) -> Result<()> {
+    let mut cmd = runner::command(&locate::require("ffmpeg", "ffmpeg")?);
+    cmd.args(["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]);
+    cmd.args(before).args(["-protocol_whitelist", "file", "-i"]).arg(file_url(input));
+    cmd.args(args).arg(file_url(output));
+    // Los archivos auxiliares, como los de dos pasadas, quedan junto al resultado.
+    if let Some(dir) = output.parent().filter(|d| d.is_dir()) {
+        cmd.current_dir(dir);
+    }
+    runner::run(NAME, cmd, ctx, |line| {
+        let micros = line.strip_prefix("out_time_us=").and_then(|v| v.parse::<f64>().ok());
+        if let (Some(us), Some(total)) = (micros, duration) {
+            ctx.progress((us / 1e6 / total) as f32);
+        }
+    })
+    .await
+}
+
 /// Con `file:` delante, una ruta con dos puntos no se toma por un protocolo.
-fn file_url(path: &std::path::Path) -> std::ffi::OsString {
+pub fn file_url(path: &Path) -> std::ffi::OsString {
     let mut url = std::ffi::OsString::from("file:");
     url.push(path);
     url
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct Probe {
+pub struct Probe {
     #[serde(default)]
-    streams: Vec<Stream>,
+    pub streams: Vec<Stream>,
     #[serde(default)]
-    format: Container,
+    pub format: Container,
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct Container {
+pub struct Container {
     duration: Option<String>,
+    start_time: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default)]
-struct Stream {
-    index: usize,
+pub struct Stream {
+    pub index: usize,
     codec_type: String,
-    codec_name: String,
+    pub codec_name: String,
+    width: u32,
+    height: u32,
+    sample_aspect_ratio: String,
+    color_transfer: String,
+    side_data_list: Vec<SideData>,
     pix_fmt: String,
     avg_frame_rate: String,
     sample_fmt: String,
     bits_per_raw_sample: String,
     channels: u32,
+    /// Fotogramas que se decodifican antes de tiempo.
+    pub has_b_frames: u32,
     disposition: Disposition,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default)]
-struct Disposition {
+pub struct Disposition {
     attached_pic: u8,
 }
 
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct SideData {
+    rotation: Option<f64>,
+}
+
+impl Stream {
+    /// Giro con el que se muestra, en grados a la izquierda.
+    pub fn rotation(&self) -> i32 {
+        self.side_data_list.iter().find_map(|d| d.rotation).unwrap_or(0.0).round() as i32
+    }
+
+    /// Tamaño con el que se ve, ya girado y con píxeles cuadrados.
+    pub fn display_size(&self) -> (u32, u32) {
+        let (n, d) = self.sample_aspect_ratio.split_once(':').and_then(|(n, d)| Some((n.parse().ok()?, d.parse().ok()?))).unwrap_or((1.0, 1.0));
+        let ratio = if n > 0.0 && d > 0.0 { n / d } else { 1.0f64 };
+        let (w, h) = ((self.width as f64 * ratio).round() as u32, self.height);
+        if self.rotation() % 180 == 0 { (w, h) } else { (h, w) }
+    }
+
+    pub fn fps(&self) -> Option<f64> {
+        let (n, d) = self.avg_frame_rate.split_once('/')?;
+        Some(n.parse::<f64>().ok()? / d.parse::<f64>().ok()?).filter(|f| f.is_finite() && *f > 0.0)
+    }
+
+    /// Vídeo de alto rango dinámico, como el que graban muchos móviles.
+    fn hdr(&self) -> bool {
+        matches!(self.color_transfer.as_str(), "arib-std-b67" | "smpte2084")
+    }
+}
+
 impl Probe {
-    fn duration(&self) -> Option<f64> {
+    pub fn duration(&self) -> Option<f64> {
         self.format.duration.as_ref()?.parse().ok().filter(|d| *d > 0.0)
     }
-    fn video(&self) -> Option<&Stream> {
+    pub fn start_time(&self) -> f64 {
+        self.format.start_time.as_ref().and_then(|s| s.parse().ok()).unwrap_or(0.0)
+    }
+    pub fn sound(&self) -> Option<&Stream> {
+        self.of("audio").next()
+    }
+    pub fn video(&self) -> Option<&Stream> {
         self.streams.iter().find(|s| s.codec_type == "video" && s.disposition.attached_pic == 0)
     }
     fn of(&self, kind: &str) -> impl Iterator<Item = &Stream> {
@@ -116,19 +167,19 @@ impl Probe {
     }
 }
 
-async fn probe(task: &Task<'_>, ctx: &JobContext) -> Result<Probe> {
+pub async fn probe(input: &Path, ctx: &JobContext) -> Result<Probe> {
     let program = locate::require("ffmpeg", "ffprobe")?;
     let mut args: Vec<std::ffi::OsString> =
         ["-v", "error", "-protocol_whitelist", "file", "-of", "json", "-show_streams", "-show_format"]
             .map(Into::into)
             .to_vec();
-    args.push(file_url(task.input));
+    args.push(file_url(input));
     let json = runner::capture(NAME, &program, &args, ctx).await?;
     serde_json::from_str(&json).map_err(|e| Error::engine(NAME, e))
 }
 
 /// Codificador H.264 por hardware que de verdad funciona en este equipo.
-async fn hardware_h264(ctx: &JobContext) -> Option<&'static str> {
+pub async fn hardware_h264(ctx: &JobContext) -> Option<&'static str> {
     static FOUND: OnceCell<Option<&'static str>> = OnceCell::const_new();
     *FOUND
         .get_or_init(|| async {
@@ -193,13 +244,27 @@ fn rules(to: &str) -> Rules {
 }
 
 fn plan(p: &Probe, from: &str, to: &str, o: &Options, hw: Option<&str>) -> Result<Vec<String>> {
+    let changes = Changes::default();
     if to == "gif" {
-        return gif(p, o);
+        let fps = if o.quality == Quality::Best { 20 } else { 12 };
+        return gif(p, o, &changes, fps, p.duration());
     }
     if AUDIO.contains(&to) {
-        return audio(p, from, to, o);
+        return audio(p, from, to, o, &changes);
     }
-    video(p, from, to, o, hw)
+    video(p, from, to, o, hw, &changes)
+}
+
+/// Lo que una edición añade a una conversión normal.
+#[derive(Debug, Default)]
+pub struct Changes {
+    /// Filtros de imagen que van antes de reducir.
+    pub filters: Vec<String>,
+    /// Copiar tal cual, aunque el formato de destino sea el mismo.
+    pub copy_video: bool,
+    pub copy_audio: bool,
+    pub audio_filter: Option<String>,
+    pub mute: bool,
 }
 
 struct Args(Vec<String>);
@@ -216,7 +281,7 @@ fn no_video() -> Error {
 }
 
 /// Reduce el lado mayor. La expresión se evalúa tras girar el vídeo.
-fn scale(max_side: Option<u32>) -> String {
+pub fn scale(max_side: Option<u32>) -> String {
     match max_side {
         Some(s) => {
             let s = s & !1;
@@ -226,7 +291,21 @@ fn scale(max_side: Option<u32>) -> String {
     }
 }
 
-fn video(p: &Probe, from: &str, to: &str, o: &Options, hw: Option<&str>) -> Result<Vec<String>> {
+/// Pasa el HDR a color normal sin que quede apagado.
+const TONEMAP: &str = "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
+
+/// Cadena de filtros completa: color, cambios y tamaño.
+pub fn filters(v: &Stream, keep_hdr: bool, changes: &[String], max_side: Option<u32>) -> String {
+    let mut chain: Vec<String> = Vec::new();
+    if v.hdr() && !keep_hdr {
+        chain.push(TONEMAP.into());
+    }
+    chain.extend_from_slice(changes);
+    chain.push(scale(max_side));
+    chain.join(",")
+}
+
+pub fn video(p: &Probe, from: &str, to: &str, o: &Options, hw: Option<&str>, changes: &Changes) -> Result<Vec<String>> {
     let v = p.video().ok_or_else(no_video)?;
     let r = rules(to);
     let best = o.quality == Quality::Best;
@@ -235,41 +314,56 @@ fn video(p: &Probe, from: &str, to: &str, o: &Options, hw: Option<&str>) -> Resu
 
     let eight_bit_420 = matches!(v.pix_fmt.as_str(), "yuv420p" | "yuvj420p");
     // Mismo formato significa «comprimir», así que ahí no tiene sentido copiar.
-    let copy = o.max_side.is_none()
-        && from != to
-        && r.video.contains(&v.codec_name.as_str())
-        && (v.codec_name != "h264" || to == "mkv" || eight_bit_420);
+    let copy = changes.copy_video
+        || o.max_side.is_none()
+            && from != to
+            && r.video.contains(&v.codec_name.as_str())
+            && (v.codec_name != "h264" || to == "mkv" || eight_bit_420);
+    let keep_hdr = v.hdr() && matches!(to, "mp4" | "mov" | "mkv");
     if copy {
         a.add(&["-c:v", "copy"]);
         if v.codec_name == "hevc" && matches!(to, "mp4" | "mov") {
             a.add(&["-tag:v", "hvc1"]); // sin esto QuickTime no lo abre
         }
     } else {
-        a.add(&["-vf", &scale(o.max_side)]);
+        a.add(&["-vf", &filters(v, keep_hdr, &changes.filters, o.max_side)]);
+        let apple = !best && hw == Some("h264_videotoolbox");
         match to {
+            _ if keep_hdr => match apple {
+                true => a.add(&["-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-q:v", "62"]),
+                false => a.add(&["-c:v", "libx265", "-x265-params", "log-level=error", "-preset", if best { "medium" } else { "veryfast" }, "-crf", if best { "19" } else { "24" }]),
+            }
+            .add(if to == "mkv" { &[] } else { &["-tag:v", "hvc1"] }),
             "webm" => a.add(&["-c:v", "libvpx-vp9", "-row-mt", "1", "-b:v", "0", "-crf", if best { "24" } else { "32" }])
                 .add(&["-deadline", "good", "-cpu-used", if best { "2" } else { "5" }]),
             "avi" => a.add(&["-c:v", "mpeg4", "-q:v", if best { "2" } else { "4" }]),
             "wmv" => a.add(&["-c:v", "wmv2", "-q:v", if best { "2" } else { "4" }]),
-            "mpg" => a.add(&["-c:v", "mpeg2video", "-q:v", if best { "2" } else { "4" }, "-r", mpeg_rate(&v.avg_frame_rate)]),
+            "mpg" => a.add(&["-c:v", "mpeg2video", "-q:v", if best { "2" } else { "4" }, "-r", mpeg_rate(v)]),
             _ => match hw.filter(|_| !best) {
                 Some(encoder) => a.add(&["-c:v", encoder]).add(hardware_quality(encoder)),
                 None => a.add(&["-c:v", "libx264", "-preset", if best { "slow" } else { "veryfast" }, "-crf", if best { "18" } else { "23" }]),
             },
         }
-        .add(&["-pix_fmt", "yuv420p"]);
+        .add(&["-pix_fmt", match keep_hdr {
+            false => "yuv420p",
+            true if apple => "p010le",
+            true => "yuv420p10le",
+        }]);
     }
 
-    let take = if r.all_audio { usize::MAX } else { 1 };
+    let take = if changes.mute { 0 } else if r.all_audio { usize::MAX } else { 1 };
     for (i, s) in p.of("audio").take(take).enumerate() {
         a.add(&["-map", &format!("0:{}", s.index)]);
-        if r.audio.contains(&s.codec_name.as_str()) {
+        let filter = changes.audio_filter.as_deref();
+        if changes.copy_audio || filter.is_none() && r.audio.contains(&s.codec_name.as_str()) {
             a.add(&[format!("-c:a:{i}"), "copy".into()]);
         } else {
             a.add(&[format!("-c:a:{i}")]).add(&r.audio_encoder[..1]);
             a.add(&[format!("{}:{i}", r.audio_encoder[1]), r.audio_encoder[2].into()]);
-            if r.audio_encoder[0] == "libopus" {
-                a.add(&[format!("-filter:a:{i}"), OPUS_LAYOUTS.into()]);
+            let layouts = (r.audio_encoder[0] == "libopus").then_some(OPUS_LAYOUTS);
+            let chain: Vec<&str> = filter.into_iter().chain(layouts).collect();
+            if !chain.is_empty() {
+                a.add(&[format!("-filter:a:{i}"), chain.join(",")]);
             }
         }
     }
@@ -300,7 +394,7 @@ fn video(p: &Probe, from: &str, to: &str, o: &Options, hw: Option<&str>) -> Resu
 /// libopus rechaza algunas distribuciones de canales, como 5.1 lateral.
 const OPUS_LAYOUTS: &str = "aformat=channel_layouts=7.1|5.1|stereo|mono";
 
-fn audio(p: &Probe, from: &str, to: &str, o: &Options) -> Result<Vec<String>> {
+pub fn audio(p: &Probe, from: &str, to: &str, o: &Options, changes: &Changes) -> Result<Vec<String>> {
     let s = p.of("audio").next().ok_or_else(|| Error::Invalid("El archivo no contiene audio.".into()))?;
     let best = o.quality == Quality::Best;
     let codec = s.codec_name.as_str();
@@ -318,7 +412,8 @@ fn audio(p: &Probe, from: &str, to: &str, o: &Options) -> Result<Vec<String>> {
         "wma" => ("asf", &["wmav1", "wmav2"]),
         _ => ("ac3", &["ac3"]),
     };
-    if from != to && copyable.contains(&codec) {
+    let filter = changes.audio_filter.as_deref();
+    if changes.copy_audio || filter.is_none() && from != to && copyable.contains(&codec) {
         a.add(&["-c:a", "copy"]);
     } else {
         let lossless = codec.starts_with("pcm_") || matches!(codec, "flac" | "alac" | "truehd");
@@ -334,10 +429,15 @@ fn audio(p: &Probe, from: &str, to: &str, o: &Options) -> Result<Vec<String>> {
                 if deep { &mut a } else { a.add(&["-sample_fmt", "s16"]) }
             }
             "ogg" => a.add(&["-c:a", "libvorbis", "-q:a", if best { "8" } else { "6" }]),
-            "opus" => a.add(&["-c:a", "libopus", "-b:a", if best { "192k" } else { "128k" }, "-af", OPUS_LAYOUTS]),
+            "opus" => a.add(&["-c:a", "libopus", "-b:a", if best { "192k" } else { "128k" }]),
             "wma" => a.add(&["-c:a", "wmav2", "-b:a", "192k"]),
             _ => a.add(&["-c:a", "ac3", "-b:a", if s.channels > 2 { "448k" } else { "192k" }]),
         };
+        let layouts = (to == "opus").then_some(OPUS_LAYOUTS);
+        let chain: Vec<&str> = filter.into_iter().chain(layouts).collect();
+        if !chain.is_empty() {
+            a.add(&["-af", &chain.join(",")]);
+        }
     }
     if let (Some(cover), "mp3" | "m4a" | "flac") = (p.cover(), to) {
         a.add(&["-map", &format!("0:{}", cover.index), "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
@@ -346,31 +446,27 @@ fn audio(p: &Probe, from: &str, to: &str, o: &Options) -> Result<Vec<String>> {
     Ok(a.0)
 }
 
-fn gif(p: &Probe, o: &Options) -> Result<Vec<String>> {
+pub fn gif(p: &Probe, o: &Options, changes: &Changes, fps: u32, seconds: Option<f64>) -> Result<Vec<String>> {
     let v = p.video().ok_or_else(no_video)?;
-    if p.duration().is_some_and(|d| d > MAX_GIF_SECONDS) {
+    if seconds.is_some_and(|d| d > MAX_GIF_SECONDS) {
         return Err(Error::Invalid("Un GIF puede durar como mucho 3 minutos. Recorta antes el vídeo.".into()));
     }
-    let (fps, side) = if o.quality == Quality::Best { (20, 960) } else { (12, 640) };
+    let side = if o.quality == Quality::Best { 960 } else { 640 };
     let filter = format!(
         "[0:{}]fps={fps},{}:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
         v.index,
-        scale(Some(o.max_side.unwrap_or(side)))
+        filters(v, false, &changes.filters, Some(o.max_side.unwrap_or(side)))
     );
     Ok(["-filter_complex", &filter, "-an", "-f", "gif"].map(String::from).to_vec())
 }
 
 /// MPEG-2 solo admite unas frecuencias concretas: se elige la más cercana.
-fn mpeg_rate(rate: &str) -> &'static str {
+fn mpeg_rate(rate: &Stream) -> &'static str {
     const RATES: &[(f64, &str)] = &[
         (23.976, "24000/1001"), (24.0, "24"), (25.0, "25"), (29.97, "30000/1001"),
         (30.0, "30"), (50.0, "50"), (59.94, "60000/1001"), (60.0, "60"),
     ];
-    let fps = rate
-        .split_once('/')
-        .and_then(|(n, d)| Some(n.parse::<f64>().ok()? / d.parse::<f64>().ok()?))
-        .filter(|f| f.is_finite())
-        .unwrap_or(25.0);
+    let fps = rate.fps().unwrap_or(25.0);
     RATES.iter().min_by(|a, b| (a.0 - fps).abs().total_cmp(&(b.0 - fps).abs())).unwrap().1
 }
 
@@ -389,7 +485,7 @@ mod tests {
         }
     }
     fn args(streams: Vec<Stream>, from: &str, to: &str, o: Options) -> String {
-        let p = Probe { streams, format: Container { duration: Some("10".into()) } };
+        let p = Probe { streams, format: Container { duration: Some("10".into()), start_time: None } };
         plan(&p, from, to, &o, Some("h264_videotoolbox")).unwrap().join(" ")
     }
     fn h264_aac() -> Vec<Stream> {
@@ -443,8 +539,20 @@ mod tests {
 
     #[test]
     fn frecuencias_de_mpeg() {
-        assert_eq!(mpeg_rate("15/1"), "24000/1001");
-        assert_eq!(mpeg_rate("30000/1001"), "30000/1001");
-        assert_eq!(mpeg_rate("0/0"), "25");
+        let rate = |r: &str| mpeg_rate(&Stream { avg_frame_rate: r.into(), ..Default::default() });
+        assert_eq!(rate("15/1"), "24000/1001");
+        assert_eq!(rate("30000/1001"), "30000/1001");
+        assert_eq!(rate("0/0"), "25");
+    }
+
+    #[test]
+    fn el_hdr_se_conserva_o_se_adapta() {
+        let mut s = h264_aac();
+        s[0].codec_name = "hevc".into();
+        s[0].color_transfer = "arib-std-b67".into();
+        let small = Options { max_side: Some(1280), ..Default::default() };
+        let a = args(s.clone(), "mov", "mp4", small.clone());
+        assert!(a.contains("hevc_videotoolbox") && a.contains("p010le") && a.contains("hvc1") && !a.contains("tonemap"), "{a}");
+        assert!(args(s, "mov", "avi", small).contains("tonemap"));
     }
 }
