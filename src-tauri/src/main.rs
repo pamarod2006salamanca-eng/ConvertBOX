@@ -1,0 +1,212 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod history;
+
+use history::{Entry, History};
+use serde::Serialize;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
+use tokio::sync::oneshot;
+use transmuta_core::{
+    JobContext,
+    convert::{Converter, Target},
+    detect,
+    formats::Format,
+    locate,
+    queue::{Event, Queue, Request, State as JobState},
+};
+
+/// Tope al soltar una carpeta, para no congelar la ventana con un disco entero.
+const MAX_FILES: usize = 2000;
+
+type Pending = Arc<Mutex<HashMap<u64, Request>>>;
+
+/// Archivos recibidos con «Abrir con» que la interfaz aún no ha recogido.
+#[derive(Default)]
+struct Opened(Mutex<Vec<PathBuf>>);
+
+#[derive(Serialize)]
+struct Inspected {
+    path: PathBuf,
+    name: String,
+    size: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format: Option<&'static Format>,
+    targets: Vec<Target>,
+}
+
+fn collect(path: &Path, inside_folder: bool, out: &mut Vec<PathBuf>) {
+    if out.len() >= MAX_FILES {
+        return;
+    }
+    if !path.is_dir() {
+        // De una carpeta solo interesa lo que se sabe convertir.
+        if !inside_folder || detect::detect(path).is_ok() {
+            out.push(path.to_path_buf());
+        }
+        return;
+    }
+    let mut children: Vec<_> = std::fs::read_dir(path).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    children.sort();
+    for child in children {
+        let hidden = child.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        if !hidden && !child.is_symlink() {
+            collect(&child, true, out);
+        }
+    }
+}
+
+/// Reconoce los archivos y dice a qué se puede convertir cada uno.
+#[tauri::command(async)]
+fn inspect(paths: Vec<PathBuf>, queue: State<'_, Queue>) -> Vec<Inspected> {
+    let mut files = Vec::new();
+    paths.iter().for_each(|p| collect(p, false, &mut files));
+    files
+        .into_iter()
+        .map(|path| {
+            let format = detect::detect(&path).ok();
+            Inspected {
+                name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+                size: path.metadata().map_or(0, |m| m.len()),
+                targets: format.map(|f| queue.converter().targets(f)).unwrap_or_default(),
+                format,
+                path,
+            }
+        })
+        .collect()
+}
+
+#[tauri::command]
+async fn submit(requests: Vec<Request>, queue: State<'_, Queue>, pending: State<'_, Pending>) -> Result<Vec<u64>, ()> {
+    // El candado se mantiene para que ningún trabajo termine antes de apuntarse.
+    let mut pending = pending.lock().unwrap();
+    Ok(requests
+        .into_iter()
+        .map(|request| {
+            let id = queue.submit(request.clone());
+            pending.insert(id, request);
+            id
+        })
+        .collect())
+}
+
+#[tauri::command]
+fn cancel(id: u64, queue: State<'_, Queue>) {
+    queue.cancel(id);
+}
+
+#[tauri::command]
+async fn pick_files(app: AppHandle) -> Vec<PathBuf> {
+    let (tx, rx) = oneshot::channel();
+    app.dialog().file().pick_files(move |files| drop(tx.send(files)));
+    let files = rx.await.ok().flatten().unwrap_or_default();
+    files.into_iter().filter_map(|f| f.into_path().ok()).collect()
+}
+
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> Option<PathBuf> {
+    let (tx, rx) = oneshot::channel();
+    app.dialog().file().pick_folder(move |folder| drop(tx.send(folder)));
+    rx.await.ok().flatten()?.into_path().ok()
+}
+
+#[tauri::command(async)]
+fn engines() -> Vec<locate::Status> {
+    locate::status()
+}
+
+#[tauri::command]
+async fn install_engine(id: String, app: AppHandle) -> Result<(), String> {
+    locate::install(&id, &JobContext::silent(), |line| drop(app.emit("install", line)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn reveal(path: PathBuf) -> Result<(), String> {
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn take_opened(opened: State<'_, Opened>) -> Vec<PathBuf> {
+    std::mem::take(&mut *opened.0.lock().unwrap())
+}
+
+#[tauri::command]
+fn history(history: State<'_, History>) -> Vec<Entry> {
+    history.list()
+}
+
+#[tauri::command]
+fn clear_history(history: State<'_, History>) {
+    history.clear();
+}
+
+fn on_event(app: &AppHandle, event: Event) {
+    let finished = !matches!(event.state, JobState::Running { .. });
+    if finished {
+        let pending = app.state::<Pending>();
+        let mut pending = pending.lock().unwrap();
+        if let Some(request) = pending.remove(&event.id) {
+            record(app, request, &event.state);
+        }
+        if pending.is_empty() {
+            notify_if_away(app);
+        }
+    }
+    let _ = app.emit("job", event);
+}
+
+fn record(app: &AppHandle, request: Request, state: &JobState) {
+    let (outputs, error, seconds) = match state {
+        JobState::Done { outputs, seconds } => (outputs.clone(), None, Some(*seconds)),
+        JobState::Failed { error } => (vec![], Some(error.clone()), None),
+        _ => return,
+    };
+    let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    app.state::<History>().add(Entry { input: request.input, to: request.to, outputs, error, seconds, at });
+}
+
+fn notify_if_away(app: &AppHandle) {
+    let focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+    if !focused {
+        let _ = app.notification().builder().title("Transmuta").body("Han terminado todas las conversiones.").show();
+    }
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Opened::default())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            app.manage(Pending::default());
+            // En Windows, «Abrir con» pasa los archivos como argumentos.
+            let args = std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists());
+            app.state::<Opened>().0.lock().unwrap().extend(args);
+            app.manage(History::open(app.path().app_data_dir()?.join("historial.json")));
+            app.manage(Queue::new(Converter::default(), move |event| on_event(&handle, event)));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            inspect, submit, cancel, pick_files, pick_folder, engines, install_engine, reveal, take_opened, history, clear_history
+        ])
+        .build(tauri::generate_context!())
+        .expect("no se pudo abrir la ventana")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                let files = urls.iter().filter_map(|u| u.to_file_path().ok());
+                _app.state::<Opened>().0.lock().unwrap().extend(files);
+                let _ = _app.emit("opened", ());
+            }
+        });
+}

@@ -1,0 +1,278 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, basename, bytes, on, seconds, type Category, type Inspected, type Job, type Quality, type Target } from "./api";
+
+interface Item extends Inspected {
+  to: string;
+  job?: number;
+}
+
+const CATEGORIES: Record<Category, string> = { video: "Vídeo", audio: "Audio", image: "Imagen" };
+const SIDES: Record<Category, [number, string][]> = {
+  video: [[3840, "4K"], [1920, "1080p"], [1280, "720p"], [854, "480p"]],
+  image: [[4096, "4096 px"], [2048, "2048 px"], [1280, "1280 px"], [640, "640 px"]],
+  audio: [],
+};
+/** Destino que casi todo el mundo busca, si está disponible. */
+const FAVORITES = ["mp4", "mp3", "jpg", "png"];
+
+function initialTarget(file: Inspected): string {
+  const usable = file.targets.filter((t) => t.missing.length === 0 && t.id !== file.format?.id);
+  const favorite = FAVORITES.map((id) => usable.find((t) => t.id === id && t.category === file.format?.category)).find(Boolean);
+  return (favorite ?? usable[0] ?? file.targets[0])?.id ?? "";
+}
+
+export function Convert({ enginesVersion, goToEngines }: { enginesVersion: number; goToEngines: () => void }) {
+  const [items, setItems] = useState<Item[]>([]);
+  // Aparte de la lista: un aviso puede llegar antes que la respuesta de `submit`.
+  const [jobs, setJobs] = useState<Record<number, Job>>({});
+  const [quality, setQuality] = useState<Quality>("fast");
+  const [maxSide, setMaxSide] = useState<number | null>(null);
+  const [outDir, setOutDir] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const paths = useRef<string[]>([]);
+  paths.current = items.map((i) => i.path);
+
+  async function add(newPaths: string[]) {
+    if (!newPaths.length) return;
+    try {
+      const files = await api.inspect(newPaths);
+      setItems((old) => {
+        const known = new Set(old.map((i) => i.path));
+        return [...old, ...files.filter((f) => !known.has(f.path)).map((f) => ({ ...f, to: initialTarget(f) }))];
+      });
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  useEffect(() => on<{ id: number } & Job>("job", ({ id, ...job }) => setJobs((old) => ({ ...old, [id]: job as Job }))), []);
+  useEffect(() => {
+    const take = () => void api.takeOpened().then(add);
+    take();
+    return on("opened", take);
+  }, []);
+  useEffect(() => on("tauri://drag-enter", () => setDragging(true)), []);
+  useEffect(() => on("tauri://drag-leave", () => setDragging(false)), []);
+  useEffect(
+    () =>
+      on<{ paths: string[] }>("tauri://drag-drop", ({ paths }) => {
+        setDragging(false);
+        void add(paths);
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (!enginesVersion || !paths.current.length) return;
+    void api.inspect(paths.current).then((files) => {
+      const fresh = new Map(files.map((f) => [f.path, f]));
+      setItems((old) => old.map((i) => ({ ...i, ...fresh.get(i.path) })));
+    });
+  }, [enginesVersion]);
+
+  const jobOf = (i: Item): Job | undefined => (i.job === undefined ? undefined : (jobs[i.job] ?? { state: "running", progress: 0 }));
+  const target = (i: Item) => i.targets.find((t) => t.id === i.to);
+  const busy = items.filter((i) => jobOf(i)?.state === "running");
+  const ready = items.filter((i) => jobOf(i) === undefined && target(i)?.missing.length === 0);
+  const finished = items.filter((i) => jobOf(i) && jobOf(i)!.state !== "running");
+
+  /** Destinos comunes a todos los archivos pendientes de una categoría. */
+  const groups = useMemo(() => {
+    const pending = items.filter((i) => i.format && i.job === undefined);
+    return (Object.keys(CATEGORIES) as Category[]).flatMap((category) => {
+      const files = pending.filter((i) => i.format!.category === category);
+      if (files.length < 2) return [];
+      const shared = files[0].targets.filter((t) => files.every((f) => f.targets.some((u) => u.id === t.id && !u.missing.length)));
+      return shared.length ? [{ category, files, shared }] : [];
+    });
+  }, [items]);
+
+  const update = (path: string, change: Partial<Item>) =>
+    setItems((old) => old.map((i) => (i.path === path ? { ...i, ...change } : i)));
+
+  async function convert(list: Item[]) {
+    setError(null);
+    try {
+      const ids = await api.submit(
+        list.map((i) => ({ input: i.path, to: i.to, outDir, options: { quality, maxSide } })),
+      );
+      const byPath = new Map(list.map((i, n) => [i.path, ids[n]]));
+      setItems((old) => old.map((i) => (byPath.has(i.path) ? { ...i, job: byPath.get(i.path) } : i)));
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  const sizes = SIDES[ready.some((i) => i.format?.category === "video") ? "video" : "image"];
+  const canResize = ready.some((i) => i.format?.category !== "audio");
+
+  if (!items.length) {
+    return (
+      <button className={`empty ${dragging ? "over" : ""}`} onClick={async () => add(await api.pickFiles())}>
+        <strong>{dragging ? "Suéltalos aquí" : "Arrastra archivos o carpetas"}</strong>
+        <span>o haz clic para elegirlos</span>
+        <small>Vídeo, audio e imágenes. Los originales no se modifican.</small>
+      </button>
+    );
+  }
+
+  return (
+    <div className={`convert ${dragging ? "over" : ""}`}>
+      <header>
+        <h1>{items.length === 1 ? "1 archivo" : `${items.length} archivos`}</h1>
+        {finished.length > 0 && (
+          <button className="quiet" onClick={() => setItems((old) => old.filter((i) => !finished.includes(i)))}>
+            Quitar terminados
+          </button>
+        )}
+        <button className="quiet" onClick={async () => add(await api.pickFiles())}>
+          Añadir archivos
+        </button>
+      </header>
+
+      {groups.map((g) => (
+        <label className="group" key={g.category}>
+          Convertir los {g.files.length} de {CATEGORIES[g.category].toLowerCase()} a
+          <TargetSelect
+            targets={g.shared}
+            value={g.files.every((f) => f.to === g.files[0].to) ? g.files[0].to : ""}
+            onChange={(to) => g.files.forEach((f) => update(f.path, { to }))}
+          />
+        </label>
+      ))}
+
+      <ul className="files">
+        {items.map((item) => (
+          <Row
+            key={item.path}
+            item={item}
+            job={jobOf(item)}
+            missing={target(item)?.missing ?? []}
+            // Elegir otro formato en uno ya convertido lo deja listo para repetir.
+            onTarget={(to) => update(item.path, { to, job: undefined })}
+            onRemove={() => setItems((old) => old.filter((i) => i.path !== item.path))}
+            onRetry={() => update(item.path, { job: undefined })}
+            goToEngines={goToEngines}
+          />
+        ))}
+      </ul>
+
+      {error && <p className="error" role="alert">{error}</p>}
+
+      <footer>
+        <div className="segmented" role="radiogroup" aria-label="Calidad">
+          {([["fast", "Rápido"], ["best", "Máxima calidad"]] as const).map(([id, label]) => (
+            <button key={id} role="radio" aria-checked={quality === id} onClick={() => setQuality(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <label>
+          Tamaño
+          <select disabled={!canResize} value={maxSide ?? ""} onChange={(e) => setMaxSide(Number(e.target.value) || null)}>
+            <option value="">Original</option>
+            {sizes.map(([side, label]) => (
+              <option key={side} value={side}>{label}</option>
+            ))}
+            {maxSide && !sizes.some(([s]) => s === maxSide) && <option value={maxSide}>{maxSide} px</option>}
+          </select>
+        </label>
+        <label>
+          Guardar en
+          <button className="folder" title={outDir ?? undefined} onClick={async () => setOutDir((await api.pickFolder()) ?? outDir)}>
+            {outDir ? basename(outDir) : "La misma carpeta"}
+          </button>
+          {outDir && (
+            <button className="quiet" onClick={() => setOutDir(null)} aria-label="Volver a la misma carpeta">✕</button>
+          )}
+        </label>
+        <span className="spacer" />
+        {busy.length > 0 && (
+          <button className="quiet" onClick={() => busy.forEach((i) => void api.cancel(i.job!))}>
+            Cancelar {busy.length > 1 ? `los ${busy.length}` : ""}
+          </button>
+        )}
+        {(ready.length > 0 || busy.length === 0) && (
+          <button className="primary" disabled={!ready.length} onClick={() => convert(ready)}>
+            {ready.length > 1 ? `Convertir ${ready.length} archivos` : "Convertir"}
+          </button>
+        )}
+      </footer>
+    </div>
+  );
+}
+
+function TargetSelect({ targets, value, onChange, disabled }: {
+  targets: Target[];
+  value: string;
+  onChange: (id: string) => void;
+  disabled?: boolean;
+}) {
+  const present = (Object.keys(CATEGORIES) as Category[]).filter((c) => targets.some((t) => t.category === c));
+  return (
+    <select aria-label="Formato de destino" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      {value === "" && <option value="" disabled>Varios</option>}
+      {present.map((c) => (
+        <optgroup key={c} label={CATEGORIES[c]}>
+          {targets.filter((t) => t.category === c).map((t) => (
+            <option key={t.id} value={t.id}>{t.label}{t.missing.length ? " (falta motor)" : ""}</option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
+function Row({ item, job, missing, onTarget, onRemove, onRetry, goToEngines }: {
+  item: Item;
+  job?: Job;
+  missing: string[];
+  onTarget: (id: string) => void;
+  onRemove: () => void;
+  onRetry: () => void;
+  goToEngines: () => void;
+}) {
+  const progress = job?.state === "running" ? job.progress : job?.state === "done" ? 1 : 0;
+  return (
+    <li className={job?.state}>
+      <div className="name">
+        <span title={item.path}>{item.name}</span>
+        <small>{bytes(item.size)}</small>
+      </div>
+      {item.format ? (
+        <div className="route">
+          <b>{item.format.label}</b>
+          <i
+            className={`arrow ${job?.state === "running" && progress === 0 ? "waiting" : ""}`}
+            style={{ "--p": progress } as React.CSSProperties}
+            role={job?.state === "running" ? "progressbar" : undefined}
+            aria-valuenow={job?.state === "running" ? Math.round(progress * 100) : undefined}
+          />
+          <TargetSelect targets={item.targets} value={item.to} onChange={onTarget} disabled={job?.state === "running"} />
+        </div>
+      ) : (
+        <div className="route unknown">Formato no compatible</div>
+      )}
+      <div className="status" aria-live="polite">
+        {!job && missing.length > 0 && <button className="link" onClick={goToEngines}>Instalar motor</button>}
+        {job?.state === "running" && (progress > 0 ? `${Math.round(progress * 100)} %` : "En marcha")}
+        {job?.state === "done" && (
+          <>
+            <button className="link" onClick={() => api.reveal(job.outputs[0])}>Mostrar</button> {seconds(job.seconds)}
+          </>
+        )}
+        {job?.state === "cancelled" && "Cancelado"}
+        {job?.state === "failed" && "Error"}
+        {(job?.state === "failed" || job?.state === "cancelled") && <button className="link" onClick={onRetry}>Reintentar</button>}
+      </div>
+      <button
+        className="remove"
+        aria-label={job?.state === "running" ? `Cancelar ${item.name}` : `Quitar ${item.name}`}
+        onClick={() => (job?.state === "running" ? void api.cancel(item.job!) : onRemove())}
+      >
+        ✕
+      </button>
+      {job?.state === "failed" && <pre>{job.error}</pre>}
+    </li>
+  );
+}

@@ -1,0 +1,45 @@
+import { StrictMode, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { Convert } from "./Convert";
+import { Engines } from "./Engines";
+import { History } from "./History";
+import "./styles.css";
+
+const PAGES = [
+  { id: "convert", label: "Convertir" },
+  { id: "history", label: "Historial" },
+  { id: "engines", label: "Motores" },
+] as const;
+type Page = (typeof PAGES)[number]["id"];
+
+function App() {
+  const [page, setPage] = useState<Page>("convert");
+  // Cambia al instalar un motor, para volver a preguntar qué se puede convertir.
+  const [enginesVersion, setEnginesVersion] = useState(0);
+  return (
+    <div className="app">
+      <nav aria-label="Secciones">
+        <span className="brand">Transmuta</span>
+        {PAGES.map((p) => (
+          <button key={p.id} aria-current={page === p.id ? "page" : undefined} onClick={() => setPage(p.id)}>
+            {p.label}
+          </button>
+        ))}
+      </nav>
+      <main>
+        {/* Se oculta en vez de desmontarse para no perder la lista de archivos. */}
+        <div hidden={page !== "convert"} className="page">
+          <Convert enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
+        </div>
+        {page === "history" && <History />}
+        {page === "engines" && <Engines onInstalled={() => setEnginesVersion((v) => v + 1)} />}
+      </main>
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

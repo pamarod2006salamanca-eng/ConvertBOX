@@ -1,0 +1,35 @@
+# Transmuta
+
+Conversor de archivos de escritorio para macOS y Windows. Todo se procesa en local.
+
+## Estructura
+
+- `crates/core`: núcleo en Rust, sin interfaz. Detecta formatos, busca la ruta más barata, reparte los núcleos y ejecuta los motores.
+- `src-tauri`: ventana, diálogos, historial y avisos.
+- `ui`: pantallas en React.
+
+Para añadir un motor: crear un archivo en `crates/core/src/engines`, implementar `Engine` y sumarlo a `engines::all()`. Sus formatos van en `formats.rs`, y el programa que necesite, en `locate.rs`. La interfaz se actualiza sola.
+
+## Comandos
+
+```bash
+npm install
+npm run tauri dev                    # desarrollo
+npm run tauri build -- --bundles app # app de macOS
+cargo test                           # necesita FFmpeg e ImageMagick
+```
+
+En macOS: `brew install rustup ffmpeg-full imagemagick-full`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
+
+## Decisiones medidas en un M3
+
+- **Transcripción**, whisper.cpp con `large-v3-turbo-q5_0`: 40 s de audio en español en unos 11 s; 0 % de error con voz sintética limpia y 4,3 % con ruido a 5 dB.
+- **Quitar fondo**, BiRefNet lite en CPU: 17-20 s por imagen y resultado muy preciso. CoreML con GPU tarda 49 s y con el chip neuronal se bloquea al cargar. La función nativa de macOS (Vision) tarda 0,04 s, pero falla en casos difíciles. Habrá un modo rápido con Vision y otro de máxima calidad con BiRefNet.
+- **Imágenes**, 100 fotos JPG de 12 Mpx reducidas a 2048 px. El motor propio es el más rápido:
+
+  | Destino | Rust | libvips | ImageMagick |
+  |---|---|---|---|
+  | WebP | 10,9 s | 19,8 s | 34,9 s |
+  | JPG | 5,5 s | 14,4 s | 28,1 s |
+
+  libvips e ImageMagick, con 8 procesos a la vez. Se repite con `cargo run --release -p transmuta-core --example lote_imagenes`.
