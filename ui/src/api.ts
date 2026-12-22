@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type Category = "video" | "audio" | "image";
+export type Category = "video" | "audio" | "image" | "document" | "sheet" | "slides" | "ebook" | "data" | "archive";
 export type Quality = "fast" | "best";
 
 export interface Format {

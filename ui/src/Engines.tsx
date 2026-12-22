@@ -31,7 +31,7 @@ export function Engines({ onInstalled }: { onInstalled: () => void }) {
       </p>
       <ul className="files engines">
         <li>
-          <div className="name"><span>Transmuta</span><small>JPG, PNG, WebP, GIF, BMP e ICO</small></div>
+          <div className="name"><span>Transmuta</span><small>JPG, PNG, WebP, GIF, BMP, ICO, JSON, YAML, TOML, XML y CSV</small></div>
           <div className="status ok">Incluido</div>
         </li>
         {engines.map((e) => (

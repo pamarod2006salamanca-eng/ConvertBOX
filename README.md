@@ -16,10 +16,10 @@ Para añadir un motor: crear un archivo en `crates/core/src/engines`, implementa
 npm install
 npm run tauri dev                    # desarrollo
 npm run tauri build -- --bundles app # app de macOS
-cargo test                           # necesita FFmpeg e ImageMagick
+cargo test                           # necesita todos los motores
 ```
 
-En macOS: `brew install rustup ffmpeg-full imagemagick-full`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
+En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip` y `brew install --cask libreoffice calibre`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
 
 ## Decisiones medidas en un M3
 
@@ -33,3 +33,11 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full`. Las versiones bás
   | JPG | 5,5 s | 14,4 s | 28,1 s |
 
   libvips e ImageMagick, con 8 procesos a la vez. Se repite con `cargo run --release -p transmuta-core --example lote_imagenes`.
+
+## Detalles que conviene no deshacer
+
+- **Fuentes en LibreOffice** (`engines/fonts.rs`): con una fuente que no tiene, elige otra que dibuja «113 066» y deja «1130#66» al copiar el texto del PDF. Se sustituyen solo las que faltan.
+- **CSV** (`engines/libreoffice.rs`): los códigos con ceros delante, los teléfonos y los decimales ambiguos se importan como texto. Si no, «01001» acaba en 1001 y «1234,567» en 1234567.
+- **Red**: Pandoc descarga las imágenes enlazadas. Se le asigna un proxy inexistente para que nada salga del equipo.
+- **FB2** pasa siempre por Calibre, porque Pandoc borra las tablas.
+- **PDF a Word** usa Calibre: deja párrafos editables, pero pierde las tablas. LibreOffice conserva el aspecto con cajas de texto sueltas.

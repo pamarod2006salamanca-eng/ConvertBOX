@@ -13,6 +13,12 @@ pub struct Package {
     pub program: &'static str,
     #[serde(skip)]
     pub brew: &'static str,
+    /// Homebrew lo instala como aplicación.
+    #[serde(skip)]
+    pub cask: bool,
+    /// Carpetas propias donde se instala, además de las habituales.
+    #[serde(skip)]
+    pub dirs: &'static [&'static str],
     #[serde(skip)]
     pub winget: &'static str,
 }
@@ -25,6 +31,8 @@ pub static PACKAGES: &[Package] = &[
         program: "ffmpeg",
         // La fórmula básica no trae libass, necesario para incrustar subtítulos.
         brew: "ffmpeg-full",
+        cask: false,
+        dirs: &[],
         winget: "Gyan.FFmpeg",
     },
     Package {
@@ -34,7 +42,49 @@ pub static PACKAGES: &[Package] = &[
         program: "magick",
         // La básica no lee RAW ni usa librsvg para los SVG.
         brew: "imagemagick-full",
+        cask: false,
+        dirs: &[],
         winget: "ImageMagick.ImageMagick",
+    },
+    Package {
+        id: "libreoffice",
+        label: "LibreOffice",
+        purpose: "Word, Excel, PowerPoint y OpenDocument",
+        program: "soffice",
+        brew: "libreoffice",
+        cask: true,
+        dirs: &["/Applications/LibreOffice.app/Contents/MacOS", r"C:\Program Files\LibreOffice\program"],
+        winget: "TheDocumentFoundation.LibreOffice",
+    },
+    Package {
+        id: "pandoc",
+        label: "Pandoc",
+        purpose: "Markdown, HTML, LaTeX y texto",
+        program: "pandoc",
+        brew: "pandoc",
+        cask: false,
+        dirs: &[r"C:\Program Files\Pandoc"],
+        winget: "JohnMacFarlane.Pandoc",
+    },
+    Package {
+        id: "calibre",
+        label: "Calibre",
+        purpose: "Libros electrónicos y PDF a Word",
+        program: "ebook-convert",
+        brew: "calibre",
+        cask: true,
+        dirs: &["/Applications/calibre.app/Contents/MacOS", r"C:\Program Files\Calibre2"],
+        winget: "calibre.calibre",
+    },
+    Package {
+        id: "sevenzip",
+        label: "7-Zip",
+        purpose: "ZIP, 7Z, TAR y RAR",
+        program: if cfg!(windows) { "7z" } else { "7zz" },
+        brew: "sevenzip",
+        cask: false,
+        dirs: &[r"C:\Program Files\7-Zip"],
+        winget: "7zip.7zip",
     },
 ];
 
@@ -53,10 +103,11 @@ pub fn status() -> Vec<Status> {
 /// abierta desde el Finder no hereda el PATH de la terminal.
 pub fn find(package: &str, program: &str) -> Option<PathBuf> {
     let file = if cfg!(windows) { format!("{program}.exe") } else { program.to_string() };
-    let mut dirs: Vec<PathBuf> = Vec::new();
+    let known = PACKAGES.iter().find(|p| p.id == package);
+    let mut dirs: Vec<PathBuf> = known.iter().flat_map(|p| p.dirs).map(PathBuf::from).collect();
     if cfg!(target_os = "macos") {
         for prefix in ["/opt/homebrew", "/usr/local"] {
-            if let Some(p) = PACKAGES.iter().find(|p| p.id == package) {
+            if let Some(p) = known {
                 dirs.push(format!("{prefix}/opt/{}/bin", p.brew).into());
             }
             dirs.push(format!("{prefix}/bin").into());
@@ -92,7 +143,8 @@ pub async fn install(id: &str, ctx: &JobContext, on_line: impl FnMut(&str) + Sen
         let brew = find("", "brew")
             .ok_or_else(|| Error::Invalid("Hace falta Homebrew (https://brew.sh) para instalar motores.".into()))?;
         cmd = runner::command(&brew);
-        cmd.args(["install", "--formula", package.brew]).env("HOMEBREW_NO_ANALYTICS", "1");
+        let kind = if package.cask { "--cask" } else { "--formula" };
+        cmd.args(["install", kind, package.brew]).env("HOMEBREW_NO_ANALYTICS", "1");
     }
     runner::run(package.label, cmd, ctx, on_line).await
 }

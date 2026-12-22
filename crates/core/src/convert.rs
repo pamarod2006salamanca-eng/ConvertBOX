@@ -91,6 +91,9 @@ impl Converter {
             }
         })?;
 
+        let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+        // «copia.tar.gz» se llama «copia».
+        let stem = if from.category == Category::Archive { stem.trim_end_matches(".tar") } else { &stem };
         let work = output::work_dir(out_dir)?;
         let mut files = vec![input.to_path_buf()];
         for (i, edge) in route.iter().enumerate() {
@@ -107,6 +110,7 @@ impl Converter {
                 };
                 let task = Task {
                     input: file,
+                    title: stem,
                     from: edge.conversion.from,
                     to: edge.conversion.to,
                     work_dir: &dir,
@@ -120,16 +124,25 @@ impl Converter {
         }
         ctx.check()?;
 
-        let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+        let ext = to.extensions.first().copied().unwrap_or_default();
         files
             .iter()
             .enumerate()
             .map(|(n, file)| {
-                let stem = if files.len() > 1 { format!("{stem}-{}", n + 1) } else { stem.to_string() };
-                output::place(file, out_dir, &stem, to.extensions[0])
+                let stem = match files.len() {
+                    1 => stem.to_string(),
+                    _ => format!("{stem}-{}", part_name(file).unwrap_or_else(|| (n + 1).to_string())),
+                };
+                output::place(file, out_dir, &stem, ext)
             })
             .collect()
     }
+}
+
+/// Nombre que el motor dio a una de varias partes, como la hoja de un Excel.
+fn part_name(file: &Path) -> Option<String> {
+    let stem = file.file_stem()?.to_string_lossy();
+    stem.strip_prefix(engines::PART).filter(|s| !s.is_empty()).map(Into::into)
 }
 
 /// Evita destinos absurdos que el grafo permitiría encadenando pasos.
@@ -139,6 +152,12 @@ fn sensible(from: &Format, to: &Format) -> bool {
         (Video, Video | Audio) | (Audio, Audio) | (Image, Image) => true,
         (Video, Image) => to.id == "gif",
         (Image, Video) => from.id == "gif",
+        (Document | Ebook, Document | Ebook) => true,
+        (Sheet, Sheet | Data) | (Data, Data | Sheet) => true,
+        (Sheet, Document) => matches!(to.id, "pdf" | "html"),
+        (Slides, Slides) => true,
+        (Slides, Document) => to.id == "pdf",
+        (Archive, Archive) => true,
         _ => false,
     }
 }

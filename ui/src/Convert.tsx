@@ -6,18 +6,37 @@ interface Item extends Inspected {
   job?: number;
 }
 
-const CATEGORIES: Record<Category, string> = { video: "Vídeo", audio: "Audio", image: "Imagen" };
-const SIDES: Record<Category, [number, string][]> = {
+const CATEGORIES: Record<Category, string> = {
+  video: "Vídeo",
+  audio: "Audio",
+  image: "Imagen",
+  document: "Documento",
+  sheet: "Hoja de cálculo",
+  slides: "Presentación",
+  ebook: "Libro",
+  data: "Datos",
+  archive: "Comprimido",
+};
+const SIDES = {
   video: [[3840, "4K"], [1920, "1080p"], [1280, "720p"], [854, "480p"]],
   image: [[4096, "4096 px"], [2048, "2048 px"], [1280, "1280 px"], [640, "640 px"]],
-  audio: [],
+} satisfies Partial<Record<Category, [number, string][]>>;
+/** Destinos que casi todo el mundo busca, por orden de preferencia. */
+const FAVORITES: Record<Category, string[]> = {
+  video: ["mp4", "mkv"],
+  audio: ["mp3", "wav"],
+  image: ["jpg", "png"],
+  document: ["pdf", "docx"],
+  sheet: ["xlsx", "pdf"],
+  slides: ["pdf"],
+  ebook: ["epub", "pdf"],
+  data: ["json", "csv"],
+  archive: ["folder"],
 };
-/** Destino que casi todo el mundo busca, si está disponible. */
-const FAVORITES = ["mp4", "mp3", "jpg", "png"];
 
 function initialTarget(file: Inspected): string {
   const usable = file.targets.filter((t) => t.missing.length === 0 && t.id !== file.format?.id);
-  const favorite = FAVORITES.map((id) => usable.find((t) => t.id === id && t.category === file.format?.category)).find(Boolean);
+  const favorite = (file.format ? FAVORITES[file.format.category] : []).map((id) => usable.find((t) => t.id === id)).find(Boolean);
   return (favorite ?? usable[0] ?? file.targets[0])?.id ?? "";
 }
 
@@ -104,14 +123,14 @@ export function Convert({ enginesVersion, goToEngines }: { enginesVersion: numbe
   }
 
   const sizes = SIDES[ready.some((i) => i.format?.category === "video") ? "video" : "image"];
-  const canResize = ready.some((i) => i.format?.category !== "audio");
+  const canResize = ready.some((i) => i.format?.category === "video" || i.format?.category === "image");
 
   if (!items.length) {
     return (
       <button className={`empty ${dragging ? "over" : ""}`} onClick={async () => add(await api.pickFiles())}>
         <strong>{dragging ? "Suéltalos aquí" : "Arrastra archivos o carpetas"}</strong>
         <span>o haz clic para elegirlos</span>
-        <small>Vídeo, audio e imágenes. Los originales no se modifican.</small>
+        <small>Vídeo, audio, imágenes, documentos, libros, datos y comprimidos. Los originales no se modifican.</small>
       </button>
     );
   }
@@ -120,6 +139,11 @@ export function Convert({ enginesVersion, goToEngines }: { enginesVersion: numbe
     <div className={`convert ${dragging ? "over" : ""}`}>
       <header>
         <h1>{items.length === 1 ? "1 archivo" : `${items.length} archivos`}</h1>
+        {busy.length > 0 && (
+          <button className="quiet" onClick={() => busy.forEach((i) => void api.cancel(i.job!))}>
+            {busy.length > 1 ? `Cancelar los ${busy.length}` : "Cancelar"}
+          </button>
+        )}
         {finished.length > 0 && (
           <button className="quiet" onClick={() => setItems((old) => old.filter((i) => !finished.includes(i)))}>
             Quitar terminados
@@ -132,7 +156,7 @@ export function Convert({ enginesVersion, goToEngines }: { enginesVersion: numbe
 
       {groups.map((g) => (
         <label className="group" key={g.category}>
-          Convertir los {g.files.length} de {CATEGORIES[g.category].toLowerCase()} a
+          {CATEGORIES[g.category]}: convertir los {g.files.length} a
           <TargetSelect
             targets={g.shared}
             value={g.files.every((f) => f.to === g.files[0].to) ? g.files[0].to : ""}
@@ -151,7 +175,7 @@ export function Convert({ enginesVersion, goToEngines }: { enginesVersion: numbe
             // Elegir otro formato en uno ya convertido lo deja listo para repetir.
             onTarget={(to) => update(item.path, { to, job: undefined })}
             onRemove={() => setItems((old) => old.filter((i) => i.path !== item.path))}
-            onRetry={() => update(item.path, { job: undefined })}
+            onRetry={() => void convert([item])}
             goToEngines={goToEngines}
           />
         ))}
@@ -187,16 +211,9 @@ export function Convert({ enginesVersion, goToEngines }: { enginesVersion: numbe
           )}
         </label>
         <span className="spacer" />
-        {busy.length > 0 && (
-          <button className="quiet" onClick={() => busy.forEach((i) => void api.cancel(i.job!))}>
-            Cancelar {busy.length > 1 ? `los ${busy.length}` : ""}
-          </button>
-        )}
-        {(ready.length > 0 || busy.length === 0) && (
-          <button className="primary" disabled={!ready.length} onClick={() => convert(ready)}>
-            {ready.length > 1 ? `Convertir ${ready.length} archivos` : "Convertir"}
-          </button>
-        )}
+        <button className="primary" disabled={!ready.length} onClick={() => convert(ready)}>
+          {ready.length > 1 ? `Convertir ${ready.length} archivos` : "Convertir"}
+        </button>
       </footer>
     </div>
   );

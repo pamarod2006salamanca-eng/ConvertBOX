@@ -43,6 +43,8 @@ pub fn routes(edges: &[Edge], from: &str) -> Best {
             }
         }
         frontier = next.iter().map(|(n, (c, p))| (*n, *c, p.clone())).collect();
+        // Con costes iguales, siempre la misma ruta.
+        frontier.sort_by_key(|(node, cost, _)| (*cost, *node));
         best.extend(next);
     }
     best
@@ -77,6 +79,14 @@ mod tests {
         let with = |cost| [&through_b[..], &[e(0, "a", "c", cost)]].concat();
         assert_eq!(names(route(&with(20), "a", "c")), ["c"]);
         assert_eq!(names(route(&with(200), "a", "c")), ["b", "c"]);
+    }
+
+    #[test]
+    fn los_empates_se_resuelven_siempre_igual() {
+        let edges = ["z", "b", "m"].map(|via| [e(0, "a", via, 5), e(0, via, "c", 5)]).concat();
+        for _ in 0..20 {
+            assert_eq!(names(route(&edges, "a", "c")), ["b", "c"]);
+        }
     }
 
     #[test]

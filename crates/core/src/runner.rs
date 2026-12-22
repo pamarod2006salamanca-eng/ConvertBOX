@@ -12,12 +12,16 @@ const STDERR_TAIL: usize = 12;
 pub fn command(program: &Path) -> Command {
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    // Grupo propio, para poder detener también a los programas que lance.
+    #[cfg(unix)]
+    cmd.process_group(0);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     cmd
 }
 
-/// Ejecuta y entrega cada línea de la salida estándar. Si falla, el error lleva
+/// Ejecuta y entrega cada línea de la salida estándar, contando también como
+/// final de línea los retrocesos con los que se redibuja el progreso. Si falla, el error lleva
 /// las últimas líneas que escribió el programa.
 pub async fn run(
     name: &str,
@@ -30,20 +34,41 @@ pub async fn run(
     let stdout = child.stdout.take().expect("stdout redirigido");
     let stderr = child.stderr.take().expect("stderr redirigido");
     let tail = tokio::spawn(read_tail(stderr));
+    #[cfg(unix)]
+    let group = child.id().map(|id| id as i32);
 
     let work = async {
         let mut reader = BufReader::new(stdout);
-        let mut buf = Vec::new();
-        while reader.read_until(b'\n', &mut buf).await? > 0 {
-            on_line(String::from_utf8_lossy(&buf).trim_end());
-            buf.clear();
+        let mut line = Vec::new();
+        loop {
+            let chunk = reader.fill_buf().await?;
+            if chunk.is_empty() {
+                break;
+            }
+            for &byte in chunk {
+                if !matches!(byte, b'\n' | b'\r' | 8) {
+                    line.push(byte);
+                } else if !line.is_empty() {
+                    on_line(String::from_utf8_lossy(&line).trim_end());
+                    line.clear();
+                }
+            }
+            let read = chunk.len();
+            reader.consume(read);
+        }
+        if !line.is_empty() {
+            on_line(String::from_utf8_lossy(&line).trim_end());
         }
         child.wait().await
     };
     let status = tokio::select! {
         status = work => status?,
-        // Al soltar `child`, `kill_on_drop` lo detiene.
         _ = ctx.cancel.cancelled() => {
+            #[cfg(unix)]
+            if let Some(group) = group {
+                // SAFETY: `kill` solo envía una señal, y el grupo es el que creó `command`.
+                unsafe { libc::kill(-group, libc::SIGKILL) };
+            }
             let _ = child.kill().await;
             return Err(Error::Cancelled);
         }

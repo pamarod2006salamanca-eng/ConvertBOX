@@ -110,6 +110,88 @@
         "name": "Imagen",
         "role": "Viewer",
         "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "pdf",
+          "docx",
+          "doc",
+          "odt",
+          "rtf",
+          "md",
+          "markdown",
+          "html",
+          "htm",
+          "txt",
+          "tex",
+          "rst"
+        ],
+        "name": "Documento",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "xlsx",
+          "xls",
+          "ods",
+          "csv",
+          "tsv"
+        ],
+        "name": "Hoja de cálculo",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "pptx",
+          "ppt",
+          "odp"
+        ],
+        "name": "Presentación",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "epub",
+          "mobi",
+          "azw3",
+          "azw",
+          "fb2"
+        ],
+        "name": "Libro electrónico",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "json",
+          "yaml",
+          "yml",
+          "toml",
+          "xml"
+        ],
+        "name": "Datos",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "zip",
+          "7z",
+          "tar",
+          "gz",
+          "tgz",
+          "xz",
+          "txz",
+          "bz2",
+          "tbz2",
+          "rar"
+        ],
+        "name": "Archivo comprimido",
+        "role": "Viewer",
+        "rank": "Alternate"
       }
     ]
   }

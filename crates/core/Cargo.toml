@@ -6,18 +6,28 @@ edition.workspace = true
 [dependencies]
 async-trait.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
+csv = "1.4"
+encoding_rs = "0.8"
 fast_image_resize = { version = "6", features = ["image"] }
+fontdb = "0.24"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff", "bmp", "gif", "ico", "rayon"] }
 img-parts = "0.4"
 infer = "0.22"
 mozjpeg = "0.10"
 ort = { version = "=2.0.0-rc.15" }
+roxmltree = "0.21"
+serde_yaml_ng = "0.10"
 tempfile = "3"
+toml = { version = "1", features = ["preserve_order"] }
 webp = { version = "0.3", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

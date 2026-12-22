@@ -10,6 +10,7 @@ pub mod locate;
 pub mod output;
 pub mod queue;
 pub mod runner;
+pub mod text;
 pub mod tools;
 
 pub use error::{Error, Result};

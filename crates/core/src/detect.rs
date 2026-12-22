@@ -1,12 +1,22 @@
 //! Tipo real de un archivo: manda el contenido y la extensión solo desempata.
 
 use crate::{Error, Result, formats::{self, Format}};
-use std::{fs::File, io::Read, path::Path};
+use std::{fs::File, io::{Read, Seek}, path::Path};
 
 pub fn detect(path: &Path) -> Result<&'static Format> {
     let mut head = Vec::with_capacity(8192);
-    File::open(path)?.take(8192).read_to_end(&mut head)?;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    let mut file = File::open(path)?;
+    (&mut file).take(8192).read_to_end(&mut head)?;
+    if head.starts_with(b"PK\x03\x04") {
+        file.rewind()?;
+        let family = ["zip", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub"];
+        // Si está dañado, la extensión dice qué era.
+        let id = inside_zip(file)
+            .or_else(|| formats::by_extension(ext).map(|f| f.id).filter(|id| family.contains(id)))
+            .unwrap_or("zip");
+        return Ok(formats::by_id(id).expect("está en el catálogo"));
+    }
     detect_bytes(&head, ext).ok_or_else(|| {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         Error::UnknownFormat(name.into_owned())
@@ -18,7 +28,14 @@ pub fn detect_bytes(head: &[u8], ext: &str) -> Option<&'static Format> {
         return None;
     }
     let by_ext = formats::by_extension(ext);
-    let Some(id) = sniff(head) else { return by_ext };
+    // Un .txt que empieza por «BM» no es una imagen BMP.
+    if by_ext.is_some_and(|f| formats::is_text(f.id)) && is_text(head) {
+        return if head.starts_with(b"{\\rtf") { formats::by_id("rtf") } else { by_ext };
+    }
+    let Some(id) = sniff(head) else {
+        // Texto con extensión de binario: por ejemplo, código TypeScript en un .ts.
+        return by_ext.filter(|_| !is_text(head));
+    };
     // Familias que comparten firma: la extensión distingue la variante.
     let same_family: &[&str] = match id {
         "mp4" => &["mp4", "mov", "m4a", "3gp"],
@@ -26,12 +43,44 @@ pub fn detect_bytes(head: &[u8], ext: &str) -> Option<&'static Format> {
         "ogg" => &["ogg", "opus"],
         "wmv" => &["wmv", "wma"],
         "tiff" => &["tiff", "raw"],
+        "doc" => &["doc", "xls", "ppt"],
+        "mobi" => &["mobi", "azw3"],
         _ => &[],
     };
     match by_ext {
         Some(f) if same_family.contains(&f.id) => Some(f),
         _ => formats::by_id(id),
     }
+}
+
+fn is_text(head: &[u8]) -> bool {
+    let utf16 = head.starts_with(&[0xFF, 0xFE]) || head.starts_with(&[0xFE, 0xFF]);
+    utf16 || !(head.contains(&0) || head.starts_with(b"%PDF"))
+}
+
+/// Office, OpenDocument y EPUB son ZIP: los distingue lo que llevan dentro.
+fn inside_zip(file: File) -> Option<&'static str> {
+    let mut zip = zip::ZipArchive::new(file).ok()?;
+    let mut mime = String::new();
+    if let Ok(entry) = zip.by_name("mimetype") {
+        // Si está comprimido no es un documento de estas familias.
+        let _ = entry.take(100).read_to_string(&mut mime);
+    }
+    match mime.trim().trim_start_matches("application/") {
+        "epub+zip" => return Some("epub"),
+        "vnd.oasis.opendocument.text" => return Some("odt"),
+        "vnd.oasis.opendocument.spreadsheet" => return Some("ods"),
+        "vnd.oasis.opendocument.presentation" => return Some("odp"),
+        _ => {}
+    }
+    let has = |name: &str| zip.index_for_name(name).is_some();
+    if !has("[Content_Types].xml") {
+        return Some("zip");
+    }
+    [("word/document.xml", "docx"), ("xl/workbook.xml", "xlsx"), ("ppt/presentation.xml", "pptx")]
+        .iter()
+        .find(|(name, _)| has(name))
+        .map_or(Some("zip"), |(_, id)| Some(id))
 }
 
 fn sniff(head: &[u8]) -> Option<&'static str> {
@@ -63,12 +112,18 @@ fn sniff(head: &[u8]) -> Option<&'static str> {
     if head.starts_with(&[0x0B, 0x77]) {
         return Some("ac3");
     }
+    if head.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
+        return Some("doc");
+    }
     if head.len() > 188 && head[0] == 0x47 && head[188] == 0x47 {
         return Some("ts");
     }
     if let Ok(text) = std::str::from_utf8(&head[..head.len().min(1024)]) {
         if text.contains("<svg") {
             return Some("svg");
+        }
+        if text.contains("<FictionBook") {
+            return Some("fb2");
         }
     }
     let kind = infer::get(head)?;
@@ -97,8 +152,25 @@ mod tests {
     }
 
     #[test]
+    fn el_texto_no_se_confunde_con_formatos_binarios() {
+        assert_eq!(id(b"BMW es una marca", "txt"), Some("txt"));
+        assert_eq!(id(b"<p>hola</p><svg></svg>", "html"), Some("html"));
+        assert_eq!(id(b"{\\rtf1 hola}", "txt"), Some("rtf"));
+        assert_eq!(id(b"%PDF-1.7\n", "txt"), Some("pdf"));
+        assert_eq!(id(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", "txt"), Some("png"));
+    }
+
+    #[test]
+    fn office_antiguo_se_distingue_por_extension() {
+        let ole = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1\0\0";
+        assert_eq!(id(ole, "xls"), Some("xls"));
+        assert_eq!(id(ole, "bin"), Some("doc"));
+    }
+
+    #[test]
     fn sin_firma_usa_la_extension_y_vacio_no_es_nada() {
-        assert_eq!(id(b"no se sabe", "MP3"), Some("mp3"));
+        assert_eq!(id(b"no se sabe\0", "MP3"), Some("mp3"));
+        assert_eq!(id(b"const a = 1;", "ts"), None);
         assert_eq!(id(b"no se sabe", "xyz"), None);
         assert_eq!(id(b"", "mp4"), None);
     }

@@ -8,6 +8,12 @@ pub enum Category {
     Video,
     Audio,
     Image,
+    Document,
+    Sheet,
+    Slides,
+    Ebook,
+    Data,
+    Archive,
 }
 
 #[derive(Debug, Serialize)]
@@ -62,7 +68,46 @@ pub static FORMATS: &[Format] = &[
     f("svg", "SVG", Image, &["svg"]),
     f("psd", "PSD", Image, &["psd"]),
     f("raw", "RAW de cámara", Image, &["dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2"]),
+    f("pdf", "PDF", Document, &["pdf"]),
+    f("docx", "Word", Document, &["docx", "docm", "dotx"]),
+    f("doc", "Word (.doc)", Document, &["doc", "dot"]),
+    f("odt", "ODT", Document, &["odt"]),
+    f("rtf", "RTF", Document, &["rtf"]),
+    f("md", "Markdown", Document, &["md", "markdown"]),
+    f("html", "HTML", Document, &["html", "htm", "xhtml"]),
+    f("txt", "Texto", Document, &["txt", "text", "log"]),
+    f("tex", "LaTeX", Document, &["tex"]),
+    f("rst", "RST", Document, &["rst"]),
+    f("xlsx", "Excel", Sheet, &["xlsx", "xlsm"]),
+    f("xls", "Excel (.xls)", Sheet, &["xls"]),
+    f("ods", "ODS", Sheet, &["ods"]),
+    f("csv", "CSV", Sheet, &["csv", "tsv"]),
+    f("pptx", "PowerPoint", Slides, &["pptx", "pptm", "ppsx"]),
+    f("ppt", "PowerPoint (.ppt)", Slides, &["ppt", "pps"]),
+    f("odp", "ODP", Slides, &["odp"]),
+    f("epub", "EPUB", Ebook, &["epub"]),
+    f("mobi", "MOBI", Ebook, &["mobi", "prc"]),
+    f("azw3", "Kindle", Ebook, &["azw3", "azw"]),
+    f("fb2", "FB2", Ebook, &["fb2"]),
+    f("json", "JSON", Data, &["json", "geojson"]),
+    f("yaml", "YAML", Data, &["yaml", "yml"]),
+    f("toml", "TOML", Data, &["toml"]),
+    f("xml", "XML", Data, &["xml"]),
+    // Un comprimido también puede acabar en una carpeta normal.
+    f("folder", "Carpeta", Archive, &[]),
+    f("zip", "ZIP", Archive, &["zip"]),
+    f("7z", "7Z", Archive, &["7z"]),
+    f("tar", "TAR", Archive, &["tar"]),
+    f("gz", "TAR.GZ", Archive, &["tar.gz", "tgz", "gz"]),
+    f("xz", "TAR.XZ", Archive, &["tar.xz", "txz", "xz"]),
+    f("bz2", "TAR.BZ2", Archive, &["tar.bz2", "tbz2", "bz2"]),
+    f("rar", "RAR", Archive, &["rar"]),
 ];
+
+/// Formatos de texto sin firma: solo la extensión dice cuáles son.
+pub fn is_text(id: &str) -> bool {
+    matches!(id, "svg" | "md" | "html" | "txt" | "tex" | "rst" | "csv" | "fb2" | "json" | "yaml" | "toml" | "xml")
+}
 
 pub fn by_id(id: &str) -> Option<&'static Format> {
     FORMATS.iter().find(|f| f.id == id)
