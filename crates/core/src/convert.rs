@@ -1,0 +1,144 @@
+//! Une rutas y motores: de un archivo a su resultado final.
+
+use crate::{
+    Error, JobContext, Options, Result, detect,
+    engines::{self, Engine, Task},
+    formats::{self, Category, Format},
+    graph::{self, Edge},
+    locate, output,
+};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use tokio::sync::Semaphore;
+
+pub struct Converter {
+    engines: Vec<Box<dyn Engine>>,
+    /// Un permiso por núcleo; cada motor pide los que va a ocupar.
+    cores: Semaphore,
+    total_cores: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Target {
+    #[serde(flatten)]
+    pub format: &'static Format,
+    /// Motores que habría que instalar para poder convertir.
+    pub missing: Vec<&'static str>,
+}
+
+impl Default for Converter {
+    fn default() -> Self {
+        Self::new(engines::all())
+    }
+}
+
+impl Converter {
+    pub fn new(engines: Vec<Box<dyn Engine>>) -> Self {
+        let total_cores = crate::cores();
+        Self { engines, cores: Semaphore::new(total_cores), total_cores }
+    }
+
+    fn edges(&self, only_available: bool) -> Vec<Edge> {
+        self.engines
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| !only_available || e.available())
+            .flat_map(|(engine, e)| e.conversions().into_iter().map(move |conversion| Edge { engine, conversion }))
+            .collect()
+    }
+
+    /// Formatos a los que tiene sentido convertir `from`, en orden de catálogo.
+    pub fn targets(&self, from: &Format) -> Vec<Target> {
+        let (ready, every) = (self.edges(true), self.edges(false));
+        formats::FORMATS
+            .iter()
+            .filter(|to| sensible(from, to))
+            .filter_map(|to| {
+                if graph::route(&ready, from.id, to.id).is_some() {
+                    return Some(Target { format: to, missing: vec![] });
+                }
+                let mut missing: Vec<_> = graph::route(&every, from.id, to.id)?
+                    .iter()
+                    .filter_map(|e| self.engines[e.engine].package())
+                    .filter(|p| locate::PACKAGES.iter().any(|q| q.id == *p && locate::find(q.id, q.program).is_none()))
+                    .collect();
+                missing.sort();
+                missing.dedup();
+                Some(Target { format: to, missing })
+            })
+            .collect()
+    }
+
+    /// Convierte `input` y deja el resultado en `out_dir`. El original no se toca.
+    pub async fn convert(
+        &self,
+        input: &Path,
+        to: &str,
+        out_dir: &Path,
+        options: &Options,
+        ctx: &JobContext,
+    ) -> Result<Vec<PathBuf>> {
+        let from = detect::detect(input)?;
+        let to = formats::by_id(to).ok_or_else(|| Error::UnknownFormat(to.into()))?;
+        let no_route = || Error::NoRoute { from: from.label.into(), to: to.label.into() };
+        if !sensible(from, to) {
+            return Err(no_route());
+        }
+        let route = graph::route(&self.edges(true), from.id, to.id).ok_or_else(|| {
+            match self.targets(from).iter().find(|t| t.format.id == to.id).and_then(|t| t.missing.first()) {
+                Some(package) => Error::EngineMissing(package.to_string()),
+                None => no_route(),
+            }
+        })?;
+
+        let work = output::work_dir(out_dir)?;
+        let mut files = vec![input.to_path_buf()];
+        for (i, edge) in route.iter().enumerate() {
+            let step = ctx.part(i, route.len());
+            let engine = &self.engines[edge.engine];
+            let mut produced = Vec::new();
+            for (j, file) in files.iter().enumerate() {
+                let dir = work.path().join(format!("{i}-{j}"));
+                std::fs::create_dir(&dir)?;
+                let weight = engine.weight(edge.conversion.to).clamp(1, self.total_cores) as u32;
+                let _permit = tokio::select! {
+                    p = self.cores.acquire_many(weight) => p.expect("el semáforo no se cierra"),
+                    _ = ctx.cancel.cancelled() => return Err(Error::Cancelled),
+                };
+                let task = Task {
+                    input: file,
+                    from: edge.conversion.from,
+                    to: edge.conversion.to,
+                    work_dir: &dir,
+                    options,
+                };
+                let part = step.part(j, files.len());
+                produced.extend(engine.run(&task, &part).await?);
+                part.progress(1.0);
+            }
+            files = produced;
+        }
+        ctx.check()?;
+
+        let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+        files
+            .iter()
+            .enumerate()
+            .map(|(n, file)| {
+                let stem = if files.len() > 1 { format!("{stem}-{}", n + 1) } else { stem.to_string() };
+                output::place(file, out_dir, &stem, to.extensions[0])
+            })
+            .collect()
+    }
+}
+
+/// Evita destinos absurdos que el grafo permitiría encadenando pasos.
+fn sensible(from: &Format, to: &Format) -> bool {
+    use Category::*;
+    match (from.category, to.category) {
+        (Video, Video | Audio) | (Audio, Audio) | (Image, Image) => true,
+        (Video, Image) => to.id == "gif",
+        (Image, Video) => from.id == "gif",
+        _ => false,
+    }
+}

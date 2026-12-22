@@ -1,0 +1,23 @@
+[package]
+name = "transmuta-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+fast_image_resize = { version = "6", features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff", "bmp", "gif", "ico", "rayon"] }
+img-parts = "0.4"
+infer = "0.22"
+mozjpeg = "0.10"
+ort = { version = "=2.0.0-rc.15" }
+tempfile = "3"
+webp = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

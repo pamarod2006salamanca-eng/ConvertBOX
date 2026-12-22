@@ -1,0 +1,3 @@
+[env]
+# Versión mínima con la que está compilado ONNX Runtime.
+MACOSX_DEPLOYMENT_TARGET = "13.4"
