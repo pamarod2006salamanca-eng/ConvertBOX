@@ -57,6 +57,9 @@ nav button:hover { color: var(--ink); background: var(--well); }
 nav button[aria-current] { background: var(--control); color: var(--ink); font-weight: 580; box-shadow: inset 1px 1px 0 var(--rim), inset 0 0 0 1px var(--edge); }
 nav button[aria-current] .icon { color: var(--accent-ink); }
 
+nav .update { justify-content: center; margin-bottom: 6px; background: var(--accent); color: var(--on-accent); font-weight: 620; }
+nav .update:hover { background: var(--accent-hover); color: var(--on-accent); }
+
 main { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 10px; }
 /* Sin barra de título, la ventana se mueve por esta franja, el panel y las cabeceras. */
 .drag { flex: none; height: 14px; margin: -10px -10px 0; }
@@ -293,3 +296,4 @@ aside .segmented button { flex: 1; padding-inline: 6px; }
 /* Ajustes */
 .settings .status { display: flex; align-items: center; gap: 10px; }
 .settings .folder { max-width: 300px; }
+.notes { white-space: pre-line; user-select: text; }

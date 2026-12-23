@@ -1,112 +1,37 @@
-# ConvertBOX
+<p align="center"><img src="docs/icono.svg" width="120" alt=""></p>
+<h1 align="center">ConvertBOX</h1>
+<p align="center">Convierte archivos, descarga vídeos, edita PDF y usa IA, todo en tu Mac.</p>
+<p align="center"><a href="https://github.com/pamarod2006salamanca-eng/ConvertBOX/releases/latest"><b>Descargar la última versión</b></a></p>
 
-Conversor de archivos y descargador de vídeos de escritorio para macOS y Windows. Todo se procesa en local; solo usan Internet las descargas, la instalación de motores y, la primera vez, los modelos de IA.
+![Pantalla de conversión](docs/captura.jpg)
 
-Se llamó Transmuta: el identificador `app.transmuta.desktop`, los paquetes de Rust y los temporales conservan ese nombre para no perder los modelos, los ajustes ni el historial.
+## Qué hace
 
-## Estructura
+- **Conversor**: vídeo, audio, imágenes, documentos, libros, datos y comprimidos. También recorta, gira, reduce y crea GIF.
+- **YouTube**: guarda vídeo o audio desde un enlace, de YouTube y de otras webs, con la calidad y los subtítulos que elijas.
+- **Edición PDF**: unir, organizar, dividir, comprimir, proteger, pasar a imágenes y reconocer texto escaneado.
+- **IA**: transcribe audio, pone subtítulos y quita fondos.
 
-- `crates/core`: núcleo en Rust, sin interfaz. Detecta formatos, busca la ruta más barata, reparte los núcleos y ejecuta los motores.
-- `src-tauri`: ventana, diálogos, historial y avisos.
-- `ui`: pantallas en React.
+Los originales no se modifican y tus archivos no salen del equipo. Solo usan Internet las descargas, la instalación de motores, los modelos de IA la primera vez y la búsqueda de versiones nuevas, que se puede apagar en Ajustes.
 
-Para añadir un motor: crear un archivo en `crates/core/src/engines`, implementar `Engine` y sumarlo a `engines::all()`. Sus formatos van en `formats.rs`, y el programa que necesite, en `locate.rs`. La interfaz se actualiza sola.
+## Instalar
 
-## Comandos
+Hace falta un Mac con chip Apple y macOS 13.4 o posterior.
 
-```bash
-npm install
-npm run tauri dev                    # desarrollo
-npm run tauri build -- --bundles app # app de macOS
-CI=true npm run tauri build -- --bundles app,dmg # con instalador; CI evita abrir ventanas de Finder
-cargo test                           # necesita todos los motores
-cargo test --test descargas -- --ignored                        # descargas reales
-cargo test --test descargas_mas -- --ignored                    # 4K, listas y otras webs
-cargo test --test ia -- --ignored                               # descarga real de un modelo
-cargo run -p transmuta-core --example enlace -- URL             # qué se sabe de un enlace
-```
+1. Descarga el archivo `.dmg` de la [última versión](https://github.com/pamarod2006salamanca-eng/ConvertBOX/releases/latest) y ábrelo.
+2. Arrastra **ConvertBOX** a **Applications**.
+3. Ábrela. La primera vez macOS avisará de que no puede verificarla, porque no está registrada en Apple. Cierra el aviso y ve a **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**.
 
-En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-dlp deno qpdf mupdf-tools ghostscript tesseract-lang whisper.cpp` y `brew install --cask libreoffice calibre`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
+Parte del trabajo lo hacen programas libres, como FFmpeg o LibreOffice. Si te falta alguno, la pantalla **Motores** lo instala con [Homebrew](https://brew.sh/es/), que debes tener antes.
 
-## Decisiones medidas en un M3
+## Actualizar
 
-- **Transcripción**, whisper.cpp con `large-v3-turbo-q5_0`: 0 % de error con voz sintética limpia y 4,3 % con ruido a 5 dB. Frente a MLX, con 232 s de audio en español:
+Cuando hay una versión nueva, aparece un aviso en el panel. También puedes buscarla en **Ajustes → Buscar actualizaciones**. Se conservan los ajustes, el historial y los modelos.
 
-  | Motor | Tiempo | Palabras erróneas |
-  |---|---|---|
-  | whisper.cpp (q5) | 40 s | 1,5 % |
-  | MLX (q4) | 31 s | 2,2 % |
+## Uso de las descargas
 
-  MLX es 1,3 veces más rápido. Se había acordado añadirlo solo a partir de 1,5, así que no se incluye.
-- **Quitar fondo**, BiRefNet lite en CPU: 10-20 s por imagen y resultado muy preciso. CoreML con GPU tarda 49 s y con el chip neuronal se bloquea al cargar. WebGPU tarda 9-10 s, pero falla si no se apartan 63 operaciones a mano y añade otra biblioteca. La función nativa de macOS (Vision) tarda menos de 0,1 s, aunque falla en casos difíciles: es el modo rápido.
-- **Imágenes**, 100 fotos JPG de 12 Mpx reducidas a 2048 px. El motor propio es el más rápido:
+Solo para contenido propio, con licencia libre o con permiso de su autor. ConvertBOX no salta protecciones DRM ni usa tus cuentas.
 
-  | Destino | Rust | libvips | ImageMagick |
-  |---|---|---|---|
-  | WebP | 10,9 s | 19,8 s | 34,9 s |
-  | JPG | 5,5 s | 14,4 s | 28,1 s |
+## Código
 
-  libvips e ImageMagick, con 8 procesos a la vez. Se repite con `cargo run --release -p transmuta-core --example lote_imagenes`.
-
-## Detalles que conviene no deshacer
-
-- **Fuentes en LibreOffice** (`engines/fonts.rs`): con una fuente que no tiene, elige otra que dibuja «113 066» y deja «1130#66» al copiar el texto del PDF. Se sustituyen solo las que faltan.
-- **CSV** (`engines/libreoffice.rs`): los códigos con ceros delante, los teléfonos y los decimales ambiguos se importan como texto. Si no, «01001» acaba en 1001 y «1234,567» en 1234567.
-- **Red**: Pandoc descarga las imágenes enlazadas. Se le asigna un proxy inexistente para que nada salga del equipo.
-- **App tapada** (`awake.rs`): macOS baja la prioridad de las apps ocultas y quitar un fondo pasaba de 15 a 39 s. Mientras hay trabajos se le pide que no lo haga ni duerma el equipo.
-- **Memoria al quitar fondos** (`src-tauri/Info.plist`): macOS se guardaba unos 7 GB ya liberados. Con `MallocLargeCache=0` quedan 19 MB, sin perder velocidad. Con `tauri dev` no se aplica.
-- **AVI y MPG a MKV** (`+genpts`): esos formatos no dicen cuándo se ve cada fotograma y, sin calcularlo, la copia falla. Pasa con casi todos los DivX.
-- **FB2** pasa siempre por Calibre, porque Pandoc borra las tablas.
-- **PDF a Word** usa Calibre: deja párrafos editables, pero pierde las tablas. LibreOffice conserva el aspecto con cajas de texto sueltas.
-- **RAR en partes**: se elige la primera (`.part1.rar`, o `.rar` si las demás son `.r00`…) y las otras se buscan en su carpeta.
-- **Menú y selectores en español**: el menú está en `src-tauri/src/menu.rs`; los selectores de macOS siguen a `CFBundleLocalizations`, en `Info.plist`.
-- **Aviso al terminar**: solo sale si la ventana no está delante y ConvertBOX tiene permiso en Ajustes del Sistema → Notificaciones. Sin permiso, macOS lo guarda en el Centro de notificaciones sin mostrarlo.
-- **Estimación del tamaño** (`Converter::estimate`): se mide, no se calcula. Las imágenes se convierten aparte, y del vídeo y el audio se prueban tres trozos de 4 s. En las pruebas sale entre 1,00 y 1,18 veces el tamaño real. De documentos y comprimidos no se dice nada.
-- **Cristal sin coste** (`ui/src/styles.css`): el fondo es un degradado fijo ya difuso, y encima van capas translúcidas con bordes de luz. No se usa `backdrop-filter`, que obliga a desenfocar en cada fotograma, ni sombras en cada fila.
-- **Panel**: Conversor, YouTube, Edición PDF e IA arriba; Motores y Ajustes abajo. Editar e Historial son pestañas de Conversor.
-- **Ajustes** (`src-tauri/src/settings.rs`): `ajustes.json`, junto al historial. Una carpeta que ya no existe se ignora al abrir.
-
-## Descargas
-
-`tools/download.rs` maneja yt-dlp. Solo admite enlaces `http` y `https`, y no usa cuentas, cookies ni la configuración de yt-dlp del equipo. Tampoco salta el DRM.
-
-- **Cuando YouTube falla**, lo normal es que haya cambiado: se actualiza yt-dlp desde la app.
-- **Calidad**: H.264 si lo hay en esa resolución, que se abre en todas partes. Si no, AV1, que QuickTime solo abre desde el M3. Un panorámico «1440p» puede medir 1072 y no tener H.264, así que se mira cada vídeo, también los de una lista.
-- **WebM, Ogg, AVI, WMV y MPEG** (Wikimedia, por ejemplo) se convierten a H.264: no caben en un MP4 o no se abren en el Mac.
-- **Vista previa**: su información se guarda una hora y se reutiliza al descargar, lo que ahorra unos segundos.
-- **Subtítulos automáticos**: hay que pedir también los del autor (`--write-subs`). Si no, yt-dlp borra el archivo `.srt` después de incrustarlo.
-
-## PDF
-
-`tools/pdf.rs` reúne las herramientas y `engines/mupdf.rs` las conversiones entre PDF, imágenes y texto.
-
-- **Contraseñas**: pasan a los motores en un archivo de la carpeta privada del trabajo, nunca como argumento, porque los argumentos los ve cualquier programa. No se guardan en el historial.
-- **Restricciones del autor**: si un PDF se abre pero no permite cambios, se pide su contraseña de permisos. No se saltan.
-- **Comprimir**: se prueba qpdf (sin pérdida) y Ghostscript, y se guarda el menor. Si no ahorra un 3 %, se avisa y no se crea nada. Los formularios no pasan por Ghostscript, que los estropea.
-- **Umbral de Ghostscript** (`DownsampleThreshold=1.1`): de fábrica solo reduce las fotos que superan 1,5 veces la resolución del nivel. Una foto de 794 KB no bajaba nada; ahora queda en 120 KB.
-- **OCR**: solo se leen las páginas sin texto. El texto se añade invisible encima, y el aspecto de la página no cambia. Las páginas torcidas o al revés se enderezan solo para leerlas: con 5 grados, Tesseract acertaba el 11 % de las palabras y ahora el 99 %.
-- **Tareas en paralelo** (`mupdf::finish`): al cancelar hay que esperar a que paren todas. Si no, alguna escribe mientras se borra la carpeta temporal y quedan restos.
-- **Firmas digitales**: cualquier cambio las invalida, y la pantalla lo avisa.
-
-## Edición
-
-`tools/edit` aplica los cambios siempre en el mismo orden: giro, espejo, encuadre y tamaño. `media.rs` se ocupa de vídeo y audio, `photo.rs` de las imágenes y `metadata.rs` de la limpieza sin recomprimir.
-
-- **Copiar antes que recodificar**: girar un MP4 o MOV solo cambia una etiqueta. Recortar desde un fotograma completo, silenciar o igualar el volumen tampoco tocan la imagen.
-- **Cortes al copiar**: se salta un segundo antes del fotograma completo y se descarta el resto a la salida. Solo con el salto de entrada, MKV y AVI empiezan en un fotograma anterior. Cuenta cuándo se decodifica el fotograma, no cuándo se ve; MKV no lo dice y se estima. Al final pueden sobrar unos pocos fotogramas (menos de 0,25 s en las pruebas).
-- **Peso máximo**: el vídeo prueba primero por hardware y, si se pasa, x264 en dos pasadas con correcciones. El hardware se desvió un 44 % con poco margen (20 s de 1080p a 700 kbps). Siempre sale en MP4.
-- **HDR**: se conserva en HEVC de 10 bits si el formato lo admite; si no, se adapta el color. También al convertir.
-- **Volumen**: se lleva a −16 LUFS con una ganancia fija y un límite de picos de −1,5 dBTP.
-- **Vista previa**: la ventana abre el archivo directamente y solo tiene permiso para los que se han abierto en Editar. Si no entiende el formato, enseña fotogramas sueltos y no se puede reproducir.
-
-## IA
-
-`tools/ai` reúne la transcripción (`transcribe.rs` y `subtitles.rs`), el recorte (`background.rs` y `vision.rs`) y la descarga de modelos (`models.rs`).
-
-- **Modelos**: se bajan de Hugging Face al pulsar el botón, siempre de una versión fijada y con su huella SHA-256. Quedan en la carpeta `modelos` de los datos de la app. Una descarga interrumpida continúa donde se quedó.
-- **Silencios**: Whisper se inventa frases («Thank you.») donde nadie habla. Por eso siempre pasa antes el detector de voz Silero.
-- **Subtítulos**: se piden los tiempos palabra a palabra y los textos se reparten aquí, en dos líneas de unas 42 letras. El reparto de whisper.cpp deja palabras sueltas en pantalla.
-- **Pista o imagen**: como pista no se toca el vídeo; AVI, WMV, FLV, MPG y TS pasan a MKV porque no guardan subtítulos. Fijos en la imagen, hay que recomprimir.
-- **Un modelo a la vez**: llenan la gráfica y la memoria. El del fondo se reutiliza en un lote y se suelta al terminar; mientras trabaja usa unos 7,5 GB.
-- **Límites**: puede fallar con ruido, música o voces a la vez, y no distingue quién habla.
-- **Pruebas**: usan los modelos de la app, o los de la carpeta que diga `TRANSMUTA_MODELOS`.
+Rust y Tauri 2, con interfaz en React. Cómo compilarlo y por qué está hecho así: [notas de desarrollo](docs/DESARROLLO.md).

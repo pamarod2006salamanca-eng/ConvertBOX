@@ -32,6 +32,12 @@
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: asset: http://asset.localhost; media-src asset: http://asset.localhost; connect-src ipc: http://ipc.localhost"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE1RkJFNTUzN0RGRTIxOEIKUldTTElmNTlVK1g3cFFzM3RaSmNvUUorUFN5bUUyVVRUcHVYWjNnWXFrWDROSmdkZTh3MWFwVVkK",
+      "endpoints": ["https://github.com/pamarod2006salamanca-eng/ConvertBOX/releases/latest/download/latest.json"]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": [

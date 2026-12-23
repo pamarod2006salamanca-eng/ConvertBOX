@@ -169,6 +169,8 @@ export interface AppSettings {
   quality: Quality;
   theme: "system" | "light" | "dark";
   notify: boolean;
+  /** Buscar una versión nueva al abrir. */
+  updates: boolean;
 }
 
 export const api = {
@@ -203,6 +205,10 @@ export const api = {
   history: () => invoke<HistoryEntry[]>("history"),
   clearHistory: () => invoke<void>("clear_history"),
   settings: () => invoke<AppSettings>("settings"),
+  version: () => invoke<string>("version"),
+  checkUpdate: () => invoke<{ version: string; notes: string | null } | null>("check_update"),
+  /** Si sale bien, la app se cierra y se abre de nuevo. */
+  installUpdate: () => invoke<void>("install_update"),
   setSettings: (settings: AppSettings) => invoke<void>("set_settings", { settings }),
 };
 

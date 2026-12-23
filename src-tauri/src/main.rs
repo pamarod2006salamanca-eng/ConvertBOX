@@ -4,6 +4,7 @@ mod history;
 #[cfg(target_os = "macos")]
 mod menu;
 mod settings;
+mod update;
 
 use base64::{Engine as _, prelude::BASE64_STANDARD as BASE64};
 use history::{Entry, History};
@@ -403,6 +404,8 @@ fn main() {
         .manage(Opened::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Found::default())
         .setup(|app| {
             let handle = app.handle().clone();
             app.manage(Pending::default());
@@ -420,7 +423,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, ai_status, ai_download, ai_run, ai_text, reveal, take_opened, history, clear_history, settings, set_settings
+            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, ai_status, ai_download, ai_run, ai_text, reveal, take_opened, history, clear_history, settings, set_settings, update::version, update::check_update, update::install_update
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo abrir la ventana")

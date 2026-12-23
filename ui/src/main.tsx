@@ -10,6 +10,7 @@ import { Icon, Mark } from "./Icon";
 import { Pdf } from "./Pdf";
 import { Settings, SettingsContext } from "./Settings";
 import { api, type AppSettings } from "./api";
+import { useUpdates } from "./updates";
 import "./styles.css";
 
 const SECTIONS = [
@@ -40,6 +41,7 @@ function App({ saved }: { saved: AppSettings }) {
   const [enginesVersion, setEnginesVersion] = useState(0);
   // Archivos que otra pantalla manda a convertir.
   const [incoming, setIncoming] = useState<string[]>([]);
+  const updates = useUpdates(settings.updates);
   const converting = section === "convert";
   const goToEngines = () => setSection("engines");
   const link = ({ id, label }: { id: Section; label: string }) => (
@@ -55,6 +57,9 @@ function App({ saved }: { saved: AppSettings }) {
         <div className="brand"><Mark />ConvertBOX</div>
         {SECTIONS.map(link)}
         <span className="spacer" />
+        {updates.found && section !== "settings" && (
+          <button className="update" onClick={() => setSection("settings")}>Versión nueva</button>
+        )}
         {SYSTEM.map(link)}
       </nav>
       <main>
@@ -94,7 +99,7 @@ function App({ saved }: { saved: AppSettings }) {
           <Ai active={section === "ai"} enginesVersion={enginesVersion} goToEngines={goToEngines} />
         </div>
         {section === "engines" && <Engines onInstalled={() => setEnginesVersion((v) => v + 1)} />}
-        {section === "settings" && <Settings onChange={setSettings} />}
+        {section === "settings" && <Settings onChange={setSettings} updates={updates} />}
       </main>
     </div>
     </SettingsContext>

@@ -14,6 +14,8 @@ pub struct Settings {
     pub quality: Quality,
     pub theme: Theme,
     pub notify: bool,
+    /// Buscar una versión nueva al abrir.
+    pub updates: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -27,7 +29,7 @@ pub enum Theme {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { out_dir: None, downloads_dir: None, quality: Quality::Fast, theme: Theme::System, notify: true }
+        Self { out_dir: None, downloads_dir: None, quality: Quality::Fast, theme: Theme::System, notify: true, updates: true }
     }
 }
 
@@ -85,7 +87,8 @@ mod tests {
         fs::write(&file, "{").unwrap();
         assert!(Store::open(file.clone()).get().notify);
         fs::write(&file, r#"{"quality":"best"}"#).unwrap();
-        assert!(Store::open(file).get().quality == Quality::Best);
+        let old = Store::open(file).get();
+        assert!(old.quality == Quality::Best && old.updates);
         fs::remove_dir_all(dir).unwrap();
     }
 }

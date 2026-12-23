@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { api, type AppSettings } from "./api";
 import { Choice } from "./Choice";
+import type { Updates } from "./updates";
 
 export const SettingsContext = createContext<AppSettings>(null!);
 
@@ -16,7 +17,7 @@ const THEMES = [["system", "Como el sistema"], ["light", "Claro"], ["dark", "Osc
 const QUALITIES = [["fast", "Rápido"], ["best", "Máxima calidad"]] as const;
 const YES_NO = [["yes", "Sí"], ["no", "No"]] as const;
 
-export function Settings({ onChange }: { onChange: (settings: AppSettings) => void }) {
+export function Settings({ onChange, updates }: { onChange: (settings: AppSettings) => void; updates: Updates }) {
   const settings = useContext(SettingsContext);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +47,16 @@ export function Settings({ onChange }: { onChange: (settings: AppSettings) => vo
       </button>
     </div>
   );
+  const { version, found, busy } = updates;
+  const updater = (
+    <div className="status">
+      {found && !busy ? (
+        <button className="primary" onClick={updates.install}>Actualizar a la {found.version}</button>
+      ) : (
+        <button className="folder" disabled={busy !== null} onClick={updates.check}>{busy ?? "Buscar actualizaciones"}</button>
+      )}
+    </div>
+  );
   const row = (title: string, detail: string, control: React.ReactNode) => (
     <li>
       <div className="name"><span>{title}</span><small>{detail}</small></div>
@@ -57,12 +68,16 @@ export function Settings({ onChange }: { onChange: (settings: AppSettings) => vo
     <div className="page">
       <header data-tauri-drag-region="deep"><h1>Ajustes</h1></header>
       <ul className="files engines settings">
+        {row(`ConvertBOX ${version}`, updates.message ?? "Al actualizar se conservan tus ajustes, el historial y los modelos", updater)}
         {row("Guardar los resultados en", "Conversor, Edición PDF e IA", folder("outDir", "La misma carpeta"))}
         {row("Guardar las descargas en", "Vídeos y audio de YouTube y otras webs", folder("downloadsDir", "Descargas"))}
         {row("Calidad al convertir", "Con la máxima tarda más", <Choice label="Calidad" value={settings.quality} options={QUALITIES} onChange={(quality) => change({ quality })} />)}
         {row("Aspecto", "Colores de la ventana", <Choice label="Aspecto" value={settings.theme} options={THEMES} onChange={(theme) => change({ theme })} />)}
         {row("Avisar al terminar", "Si estás en otra app. macOS también tiene que permitirlo", <Choice label="Avisar al terminar" value={settings.notify ? "yes" : "no"} options={YES_NO} onChange={(v) => change({ notify: v === "yes" })} />)}
+        {row("Buscar versiones nuevas al abrir", "Pregunta a GitHub, sin enviar ningún dato tuyo", <Choice label="Buscar versiones nuevas al abrir" value={settings.updates ? "yes" : "no"} options={YES_NO} onChange={(v) => change({ updates: v === "yes" })} />)}
       </ul>
+      {found?.notes && <p className="hint notes">{`Novedades de la ${found.version}\n${found.notes}`}</p>}
+      {updates.error && <p className="error" role="alert">{updates.error}</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   );

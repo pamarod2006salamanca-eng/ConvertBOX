@@ -1,0 +1,55 @@
+#!/bin/bash
+# Publica una versión de ConvertBOX en GitHub: scripts/publica.sh 1.0.1 "Qué hay de nuevo"
+# Con --ensayo al final, deja los archivos en target/publicar y no sube nada.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version="${1:-}"; notas="${2:-}"; repo="pamarod2006salamanca-eng/ConvertBOX"; clave="$HOME/.tauri/convertbox.key"
+falla() { echo "✗ $1" >&2; exit 1; }
+
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -n "$notas" ]] || falla 'Uso: scripts/publica.sh 1.0.1 "Qué hay de nuevo"'
+[ -f "$clave" ] || falla "Falta la clave de firma: $clave"
+[ "$(git branch --show-current)" = main ] || falla "Hay que estar en la rama main."
+[ -z "$(git status --porcelain)" ] || falla "Hay cambios sin guardar en Git."
+! git rev-parse -q --verify "refs/tags/v$version" >/dev/null || falla "La versión $version ya existe."
+gh auth status >/dev/null 2>&1 || falla "Entra antes en GitHub con: gh auth login"
+[ -d /opt/homebrew/opt/rustup/bin ] && export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+
+# El número está en Cargo.toml; package.json lo repite.
+sed -i '' "s/^version = \".*\"/version = \"$version\"/" Cargo.toml
+npm version "$version" --no-git-tag-version --allow-same-version >/dev/null
+npm ci --silent
+cargo test --workspace --lib --bins
+
+# Sin esto, el programa llevaría dentro las rutas de este Mac.
+sep=$'\x1f'
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$PWD=convertbox${sep}--remap-path-prefix=$HOME=~"
+export CFLAGS="-ffile-prefix-map=$HOME=~" CXXFLAGS="-ffile-prefix-map=$HOME=~"
+export TAURI_SIGNING_PRIVATE_KEY="$clave" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+CI=true npm run tauri build -- --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+! strings -a target/release/ConvertBOX | grep -qF "$HOME" || falla "El programa contiene rutas de este Mac."
+
+sale="target/publicar/$version"; rm -rf "$sale"; mkdir -p "$sale"
+cp "target/release/bundle/dmg/ConvertBOX_${version}_aarch64.dmg" "$sale/"
+cp target/release/bundle/macos/ConvertBOX.app.tar.gz "$sale/ConvertBOX_${version}_aarch64.app.tar.gz"
+hdiutil verify -quiet "$sale/ConvertBOX_${version}_aarch64.dmg"
+python3 - "$version" "$notas" "$repo" target/release/bundle/macos/ConvertBOX.app.tar.gz.sig > "$sale/latest.json" <<'PY'
+import datetime, json, sys
+version, notas, repo, firma = sys.argv[1:]
+url = f"https://github.com/{repo}/releases/download/v{version}/ConvertBOX_{version}_aarch64.app.tar.gz"
+print(json.dumps({
+    "version": version,
+    "notes": notas,
+    "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "platforms": {"darwin-aarch64": {"signature": open(firma).read().strip(), "url": url}},
+}, ensure_ascii=False, indent=2))
+PY
+
+[ "${3:-}" != --ensayo ] || { echo "✓ Ensayo listo en $sale"; exit 0; }
+
+git add -A
+git diff --cached --quiet || git commit -q -m "Versión $version"
+git tag "v$version"
+git push -q origin main "v$version"
+gh release create "v$version" --repo "$repo" --title "ConvertBOX $version" --notes "$notas" "$sale"/*
+echo "✓ Publicada: https://github.com/$repo/releases/tag/v$version"
