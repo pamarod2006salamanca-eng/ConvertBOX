@@ -12,6 +12,7 @@ falla() { echo "✗ $1" >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || falla "Hay cambios sin guardar en Git."
 ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null || falla "La versión $version ya existe."
 gh auth status >/dev/null 2>&1 || falla "Entra antes en GitHub con: gh auth login"
+[ "$(gh api user --jq .login)" = "${repo%%/*}" ] || falla "Esa no es la cuenta del repositorio. Cambia con: gh auth switch --user ${repo%%/*}"
 [ -d /opt/homebrew/opt/rustup/bin ] && export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
 
 # El número está en Cargo.toml; package.json lo repite.
