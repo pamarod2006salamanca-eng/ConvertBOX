@@ -214,7 +214,7 @@ fn check_link(link: &str) -> Result<String> {
         return Err(bad());
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(Error::Invalid("El enlace lleva un usuario o una contraseña, y Transmuta no usa cuentas.".into()));
+        return Err(Error::Invalid("El enlace lleva un usuario o una contraseña, y ConvertBOX no usa cuentas.".into()));
     }
     Ok(url.into())
 }
@@ -512,7 +512,7 @@ fn explain(detail: &str) -> String {
     } else if has(&["not a bot"]) {
         "YouTube está limitando las descargas desde tu conexión. Espera un rato y vuelve a intentarlo."
     } else if has(&["private video", "sign in", "log in", "login", "logged-in", "logged in", "members-only", "members only", "join this channel", "confirm your age"]) {
-        "Este vídeo solo se ve con una cuenta, y Transmuta no usa las tuyas."
+        "Este vídeo solo se ve con una cuenta, y ConvertBOX no usa las tuyas."
     } else if has(&["unsupported url", "no video formats", "no video could be found"]) {
         "No se ha encontrado ningún vídeo en ese enlace."
     } else if has(&["playlist does not exist"]) {

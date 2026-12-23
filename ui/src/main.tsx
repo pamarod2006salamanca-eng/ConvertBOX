@@ -6,68 +6,95 @@ import { Download } from "./Download";
 import { Edit } from "./Edit";
 import { Engines } from "./Engines";
 import { History } from "./History";
+import { Icon, Mark } from "./Icon";
 import { Pdf } from "./Pdf";
 import { Settings, SettingsContext } from "./Settings";
 import { api, type AppSettings } from "./api";
 import "./styles.css";
 
-const PAGES = [
-  { id: "convert", label: "Convertir" },
-  { id: "download", label: "Descargar" },
-  { id: "pdf", label: "PDF" },
-  { id: "edit", label: "Editar" },
+const SECTIONS = [
+  { id: "convert", label: "Conversor" },
+  { id: "download", label: "YouTube" },
+  { id: "pdf", label: "Edición PDF" },
   { id: "ai", label: "IA" },
-  { id: "history", label: "Historial" },
+] as const;
+const SYSTEM = [
   { id: "engines", label: "Motores" },
   { id: "settings", label: "Ajustes" },
 ] as const;
-type Page = (typeof PAGES)[number]["id"];
+type Section = (typeof SECTIONS | typeof SYSTEM)[number]["id"];
+
+/** Lo que hay dentro de Conversor. */
+const TOOLS = [
+  { id: "convert", label: "Convertir" },
+  { id: "edit", label: "Editar" },
+  { id: "history", label: "Historial" },
+] as const;
+type Tool = (typeof TOOLS)[number]["id"];
 
 function App({ saved }: { saved: AppSettings }) {
   const [settings, setSettings] = useState(saved);
-  const [page, setPage] = useState<Page>("convert");
+  const [section, setSection] = useState<Section>("convert");
+  const [tool, setTool] = useState<Tool>("convert");
   // Cambia al instalar un motor, para volver a preguntar qué se puede convertir.
   const [enginesVersion, setEnginesVersion] = useState(0);
   // Archivos que otra pantalla manda a convertir.
   const [incoming, setIncoming] = useState<string[]>([]);
+  const converting = section === "convert";
+  const goToEngines = () => setSection("engines");
+  const link = ({ id, label }: { id: Section; label: string }) => (
+    <button key={id} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>
+      <Icon name={id} />
+      {label}
+    </button>
+  );
   return (
     <SettingsContext value={settings}>
     <div className="app">
-      <nav aria-label="Secciones">
-        <span className="brand">Transmuta</span>
-        {PAGES.map((p) => (
-          <button key={p.id} aria-current={page === p.id ? "page" : undefined} onClick={() => setPage(p.id)}>
-            {p.label}
-          </button>
-        ))}
+      <nav aria-label="Secciones" data-tauri-drag-region="deep">
+        <div className="brand"><Mark />ConvertBOX</div>
+        {SECTIONS.map(link)}
+        <span className="spacer" />
+        {SYSTEM.map(link)}
       </nav>
       <main>
+        <div className="drag" data-tauri-drag-region />
+        {converting && (
+          <div className="tabs" data-tauri-drag-region="deep">
+            <div className="segmented" role="tablist" aria-label="Conversor">
+              {TOOLS.map((t) => (
+                <button key={t.id} role="tab" aria-selected={tool === t.id} onClick={() => setTool(t.id)}>{t.label}</button>
+              ))}
+            </div>
+          </div>
+        )}
         {/* Se oculta en vez de desmontarse para no perder la lista de archivos. */}
-        <div hidden={page !== "convert"} className="page">
-          <Convert active={page === "convert"} incoming={incoming} enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
+        <div hidden={!converting || tool !== "convert"} className="page">
+          <Convert active={converting && tool === "convert"} incoming={incoming} enginesVersion={enginesVersion} goToEngines={goToEngines} />
         </div>
-        <div hidden={page !== "download"} className="page">
+        <div hidden={!converting || tool !== "edit"} className="page">
+          <Edit active={converting && tool === "edit"} enginesVersion={enginesVersion} goToEngines={goToEngines} />
+        </div>
+        {converting && tool === "history" && <History />}
+        <div hidden={section !== "download"} className="page">
           <Download
             enginesVersion={enginesVersion}
-            goToEngines={() => setPage("engines")}
+            goToEngines={goToEngines}
             onConvert={(paths) => {
               setIncoming(paths);
-              setPage("convert");
+              setTool("convert");
+              setSection("convert");
             }}
           />
         </div>
-        <div hidden={page !== "pdf"} className="page">
-          <Pdf active={page === "pdf"} enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
+        <div hidden={section !== "pdf"} className="page">
+          <Pdf active={section === "pdf"} enginesVersion={enginesVersion} goToEngines={goToEngines} />
         </div>
-        <div hidden={page !== "edit"} className="page">
-          <Edit active={page === "edit"} enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
+        <div hidden={section !== "ai"} className="page">
+          <Ai active={section === "ai"} enginesVersion={enginesVersion} goToEngines={goToEngines} />
         </div>
-        <div hidden={page !== "ai"} className="page">
-          <Ai active={page === "ai"} enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
-        </div>
-        {page === "history" && <History />}
-        {page === "engines" && <Engines onInstalled={() => setEnginesVersion((v) => v + 1)} />}
-        {page === "settings" && <Settings onChange={setSettings} />}
+        {section === "engines" && <Engines onInstalled={() => setEnginesVersion((v) => v + 1)} />}
+        {section === "settings" && <Settings onChange={setSettings} />}
       </main>
     </div>
     </SettingsContext>

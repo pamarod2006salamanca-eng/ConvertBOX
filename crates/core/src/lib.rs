@@ -1,4 +1,4 @@
-//! Núcleo de Transmuta: no sabe nada de ventanas ni de interfaz.
+//! Núcleo de ConvertBOX: no sabe nada de ventanas ni de interfaz.
 
 mod awake;
 pub mod convert;

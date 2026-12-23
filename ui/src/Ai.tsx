@@ -178,7 +178,7 @@ export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; e
 
   return (
     <div className={`convert ai ${dragging ? "over" : ""}`}>
-      <header>
+      <header data-tauri-drag-region="deep">
         <h1>IA</h1>
         {busy.length > 0 && (
           <button className="quiet" onClick={() => busy.forEach((r) => void api.cancel(r.id))}>

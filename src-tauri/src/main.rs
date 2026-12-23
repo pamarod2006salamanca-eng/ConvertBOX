@@ -391,7 +391,7 @@ fn record(app: &AppHandle, started: Started, state: &JobState) {
 fn notify_if_away(app: &AppHandle) {
     let focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
     if !focused && app.state::<Store>().get().notify {
-        let _ = app.notification().builder().title("Transmuta").body("Ha terminado todo lo que estaba en marcha.").show();
+        let _ = app.notification().builder().title("ConvertBOX").body("Ha terminado todo lo que estaba en marcha.").show();
     }
 }
 

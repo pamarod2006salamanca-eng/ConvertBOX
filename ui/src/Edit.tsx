@@ -180,7 +180,7 @@ export function Edit({ active, enginesVersion, goToEngines }: { active: boolean;
   const same = clip && info ? clips.filter((c) => c !== clip && c.info?.kind === info.kind) : [];
   return (
     <div className={`convert edit ${dragging ? "over" : ""}`}>
-      <header>
+      <header data-tauri-drag-region="deep">
         <h1 title={clip?.path}>{clip?.name ?? "Editar"}</h1>
         {busy.length > 0 && (
           <button className="quiet" onClick={() => busy.forEach((r) => void api.cancel(r.id))}>

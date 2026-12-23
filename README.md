@@ -1,6 +1,8 @@
-# Transmuta
+# ConvertBOX
 
 Conversor de archivos y descargador de vídeos de escritorio para macOS y Windows. Todo se procesa en local; solo usan Internet las descargas, la instalación de motores y, la primera vez, los modelos de IA.
+
+Se llamó Transmuta: el identificador `app.transmuta.desktop`, los paquetes de Rust y los temporales conservan ese nombre para no perder los modelos, los ajustes ni el historial.
 
 ## Estructura
 
@@ -58,8 +60,10 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 - **PDF a Word** usa Calibre: deja párrafos editables, pero pierde las tablas. LibreOffice conserva el aspecto con cajas de texto sueltas.
 - **RAR en partes**: se elige la primera (`.part1.rar`, o `.rar` si las demás son `.r00`…) y las otras se buscan en su carpeta.
 - **Menú y selectores en español**: el menú está en `src-tauri/src/menu.rs`; los selectores de macOS siguen a `CFBundleLocalizations`, en `Info.plist`.
-- **Aviso al terminar**: solo sale si la ventana no está delante y Transmuta tiene permiso en Ajustes del Sistema → Notificaciones. Sin permiso, macOS lo guarda en el Centro de notificaciones sin mostrarlo.
+- **Aviso al terminar**: solo sale si la ventana no está delante y ConvertBOX tiene permiso en Ajustes del Sistema → Notificaciones. Sin permiso, macOS lo guarda en el Centro de notificaciones sin mostrarlo.
 - **Estimación del tamaño** (`Converter::estimate`): se mide, no se calcula. Las imágenes se convierten aparte, y del vídeo y el audio se prueban tres trozos de 4 s. En las pruebas sale entre 1,00 y 1,18 veces el tamaño real. De documentos y comprimidos no se dice nada.
+- **Cristal sin coste** (`ui/src/styles.css`): el fondo es un degradado fijo ya difuso, y encima van capas translúcidas con bordes de luz. No se usa `backdrop-filter`, que obliga a desenfocar en cada fotograma, ni sombras en cada fila.
+- **Panel**: Conversor, YouTube, Edición PDF e IA arriba; Motores y Ajustes abajo. Editar e Historial son pestañas de Conversor.
 - **Ajustes** (`src-tauri/src/settings.rs`): `ajustes.json`, junto al historial. Una carpeta que ya no existe se ignora al abrir.
 
 ## Descargas

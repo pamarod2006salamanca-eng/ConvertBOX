@@ -200,7 +200,7 @@ export function Pdf({ active, enginesVersion, goToEngines }: { active: boolean; 
 
   return (
     <div className={`convert pdf ${dragging ? "over" : ""}`}>
-      <header>
+      <header data-tauri-drag-region="deep">
         <h1 title={docs[0]?.path}>{docs.length === 1 ? docs[0].name : docs.length ? `${docs.length} archivos` : "PDF"}</h1>
         {busy.length > 0 && (
           <button className="quiet" onClick={() => busy.forEach((r) => void api.cancel(r.id))}>

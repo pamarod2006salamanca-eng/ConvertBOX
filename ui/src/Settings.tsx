@@ -55,10 +55,10 @@ export function Settings({ onChange }: { onChange: (settings: AppSettings) => vo
 
   return (
     <div className="page">
-      <header><h1>Ajustes</h1></header>
+      <header data-tauri-drag-region="deep"><h1>Ajustes</h1></header>
       <ul className="files engines settings">
-        {row("Guardar los resultados en", "Convertir, PDF, Editar e IA", folder("outDir", "La misma carpeta"))}
-        {row("Guardar las descargas en", "Vídeos y audio de un enlace", folder("downloadsDir", "Descargas"))}
+        {row("Guardar los resultados en", "Conversor, Edición PDF e IA", folder("outDir", "La misma carpeta"))}
+        {row("Guardar las descargas en", "Vídeos y audio de YouTube y otras webs", folder("downloadsDir", "Descargas"))}
         {row("Calidad al convertir", "Con la máxima tarda más", <Choice label="Calidad" value={settings.quality} options={QUALITIES} onChange={(quality) => change({ quality })} />)}
         {row("Aspecto", "Colores de la ventana", <Choice label="Aspecto" value={settings.theme} options={THEMES} onChange={(theme) => change({ theme })} />)}
         {row("Avisar al terminar", "Si estás en otra app. macOS también tiene que permitirlo", <Choice label="Avisar al terminar" value={settings.notify ? "yes" : "no"} options={YES_NO} onChange={(v) => change({ notify: v === "yes" })} />)}

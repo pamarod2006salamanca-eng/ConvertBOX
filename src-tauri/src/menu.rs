@@ -6,16 +6,16 @@ use tauri::{
 };
 
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let main = SubmenuBuilder::new(app, "Transmuta")
-        .item(&Item::about(app, Some("Acerca de Transmuta"), Some(AboutMetadata::default()))?)
+    let main = SubmenuBuilder::new(app, "ConvertBOX")
+        .item(&Item::about(app, Some("Acerca de ConvertBOX"), Some(AboutMetadata::default()))?)
         .separator()
         .item(&Item::services(app, Some("Servicios"))?)
         .separator()
-        .item(&Item::hide(app, Some("Ocultar Transmuta"))?)
+        .item(&Item::hide(app, Some("Ocultar ConvertBOX"))?)
         .item(&Item::hide_others(app, Some("Ocultar otros"))?)
         .item(&Item::show_all(app, Some("Mostrar todo"))?)
         .separator()
-        .item(&Item::quit(app, Some("Salir de Transmuta"))?)
+        .item(&Item::quit(app, Some("Salir de ConvertBOX"))?)
         .build()?;
     let edit = SubmenuBuilder::new(app, "Edición")
         .item(&Item::undo(app, Some("Deshacer"))?)

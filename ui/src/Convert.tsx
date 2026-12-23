@@ -158,7 +158,7 @@ export function Convert({ active, incoming, enginesVersion, goToEngines }: {
 
   return (
     <div className={`convert ${dragging ? "over" : ""}`}>
-      <header>
+      <header data-tauri-drag-region="deep">
         <h1>{items.length === 1 ? "1 archivo" : `${items.length} archivos`}</h1>
         {busy.length > 0 && (
           <button className="quiet" onClick={() => busy.forEach((i) => void api.cancel(i.job!))}>
@@ -175,16 +175,20 @@ export function Convert({ active, incoming, enginesVersion, goToEngines }: {
         </button>
       </header>
 
-      {groups.map((g) => (
-        <label className="group" key={g.category}>
-          {CATEGORIES[g.category]}: convertir los {g.files.length} a
-          <TargetSelect
-            targets={g.shared}
-            value={g.files.every((f) => f.to === g.files[0].to) ? g.files[0].to : ""}
-            onChange={(to) => g.files.forEach((f) => update(f.path, { to }))}
-          />
-        </label>
-      ))}
+      {groups.length > 0 && (
+        <div className="groups">
+          {groups.map((g) => (
+            <label className="group" key={g.category}>
+              {CATEGORIES[g.category]}: convertir los {g.files.length} a
+              <TargetSelect
+                targets={g.shared}
+                value={g.files.every((f) => f.to === g.files[0].to) ? g.files[0].to : ""}
+                onChange={(to) => g.files.forEach((f) => update(f.path, { to }))}
+              />
+            </label>
+          ))}
+        </div>
+      )}
 
       <ul className="files">
         {items.map((item) => (
@@ -281,7 +285,7 @@ function Row({ item, job, estimate, missing, onTarget, onRemove, onRetry, goToEn
       </div>
       {item.format ? (
         <div className="route">
-          <b>{item.format.label}</b>
+          <b data-kind={item.format.category}>{item.format.label}</b>
           <i
             className={`arrow ${job?.state === "running" && progress === 0 ? "waiting" : ""}`}
             style={{ "--p": progress } as React.CSSProperties}

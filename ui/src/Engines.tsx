@@ -25,13 +25,13 @@ export function Engines({ onInstalled }: { onInstalled: () => void }) {
 
   return (
     <div className="page">
-      <header><h1>Motores</h1></header>
+      <header data-tauri-drag-region="deep"><h1>Motores</h1></header>
       <p className="hint">
         Son programas libres que hacen parte del trabajo. Funcionan en tu equipo: tus archivos no se envían a ningún sitio.
       </p>
       <ul className="files engines">
         <li>
-          <div className="name"><span>Transmuta</span><small>JPG, PNG, WebP, GIF, BMP, ICO, JSON, YAML, TOML, XML y CSV</small></div>
+          <div className="name"><span>ConvertBOX</span><small>JPG, PNG, WebP, GIF, BMP, ICO, JSON, YAML, TOML, XML y CSV</small></div>
           <div className="status ok">Incluido</div>
         </li>
         {engines.map((e) => (

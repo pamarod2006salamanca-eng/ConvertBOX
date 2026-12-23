@@ -121,8 +121,8 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
 
   return (
     <div className="page download">
-      <header>
-        <h1>Descargar</h1>
+      <header data-tauri-drag-region="deep">
+        <h1>YouTube</h1>
         {busy.length > 0 && (
           <button className="quiet" onClick={() => busy.forEach((r) => void api.cancel(r.id))}>
             {busy.length > 1 ? `Cancelar las ${busy.length}` : "Cancelar"}
@@ -144,7 +144,7 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
           type="text"
           inputMode="url"
           aria-label="Enlace del vídeo o de la lista"
-          placeholder="Pega el enlace de un vídeo o de una lista"
+          placeholder="Pega un enlace de YouTube o de otra web"
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"

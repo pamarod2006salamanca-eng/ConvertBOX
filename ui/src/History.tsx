@@ -15,7 +15,7 @@ export function History() {
   if (!entries) return null;
   return (
     <div className="page">
-      <header>
+      <header data-tauri-drag-region="deep">
         <h1>Historial</h1>
         {entries.length > 0 && (
           <button className="quiet" onClick={() => api.clearHistory().then(() => setEntries([]))}>Vaciar historial</button>
