@@ -199,7 +199,10 @@ impl Downloader {
         if files.first().is_none_or(|(_, ext)| ext.ends_with("srt")) {
             return Err(Error::engine(NAME, "no se descargó ningún archivo."));
         }
-        output::place_together(&files, &out_dir, &output::file_name(&request.title))
+        let files = output::place_together(&files, &out_dir, &output::file_name(&request.title))?;
+        // Ocupa cerca de 1 MB por vídeo y ya no hace falta.
+        self.known.lock().unwrap().remove(&url);
+        Ok(files)
     }
 }
 

@@ -8,7 +8,7 @@
 ## Qué hace
 
 - **Conversor**: vídeo, audio, imágenes, documentos, libros, datos y comprimidos. También recorta, gira, reduce y crea GIF.
-- **YouTube**: guarda vídeo o audio desde un enlace, de YouTube y de otras webs, con la calidad y los subtítulos que elijas.
+- **YouTube**: guarda vídeo o audio desde un enlace, de YouTube y de otras webs, con la calidad y los subtítulos que elijas. También varios enlaces a la vez, en la carpeta que quieras.
 - **Edición PDF**: unir, organizar, dividir, comprimir, proteger, pasar a imágenes y reconocer texto escaneado.
 - **IA**: transcribe audio, pone subtítulos y quita fondos.
 

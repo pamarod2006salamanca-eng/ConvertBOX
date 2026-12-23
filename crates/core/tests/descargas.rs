@@ -15,6 +15,8 @@ use transmuta_core::{
 };
 
 const CAMINANDES: &str = "https://www.youtube.com/watch?v=Z4C82eyhwgU";
+/// Vídeos de uno o dos minutos.
+const CORTOS: &str = "https://www.youtube.com/playlist?list=PLa1F2ddGya_-XN7pLYTvV2fLz9XA0ncUN";
 const LISTA: &str = "https://www.youtube.com/playlist?list=PLa1F2ddGya_8I8QCMCKlQUOQpgOga2nZ-";
 
 fn request(format: Format, res: Option<u32>) -> Request {
@@ -150,4 +152,41 @@ async fn un_video_por_su_posicion_en_la_lista() {
     let info = probe(&file);
     assert!(info.contains("duration=1") && info.contains("opus"), "{info}");
     assert_eq!(names(dir.path()).len(), 1);
+}
+
+/// Lo que hace «Varios enlaces»: mirar todos y descargarlos a la vez en una carpeta.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "necesita Internet"]
+async fn varios_enlaces_a_la_vez_en_una_carpeta() {
+    let dir = tempfile::tempdir().unwrap();
+    let chosen = dir.path().join("Para el viaje");
+    let downloader = Arc::new(Downloader::new());
+    let Preview::List { entries, .. } = downloader.preview(CORTOS, false, &JobContext::silent()).await.unwrap() else { panic!("no es una lista") };
+    let mut links: Vec<String> = entries.into_iter().map(|e| e.url).take(3).collect();
+    links.push(CAMINANDES.into());
+    assert_eq!(links.len(), 4);
+
+    let jobs: Vec<_> = links
+        .into_iter()
+        .map(|link| {
+            let (downloader, chosen) = (downloader.clone(), chosen.clone());
+            tokio::spawn(async move {
+                let Preview::Video { url, title, .. } = downloader.preview(&link, false, &JobContext::silent()).await.unwrap() else { panic!("{link}") };
+                let mut r = request(Format::Mp4, Some(360));
+                (r.url, r.title) = (url, title);
+                downloader.download(&r, &chosen, &JobContext::silent()).await.unwrap()
+            })
+        })
+        .collect();
+    let mut files = Vec::new();
+    for job in jobs {
+        files.extend(job.await.unwrap());
+    }
+    assert_eq!(files.len(), 4);
+    for file in &files {
+        assert_eq!(file.parent(), Some(chosen.as_path()));
+        assert!(probe(file).contains("h264"), "{file:?}");
+    }
+    // Sin restos ni carpetas temporales.
+    assert_eq!(names(&chosen).len(), 4, "{:?}", names(&chosen));
 }

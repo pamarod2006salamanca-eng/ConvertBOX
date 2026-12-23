@@ -83,6 +83,8 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 - **Calidad**: H.264 si lo hay en esa resolución, que se abre en todas partes. Si no, AV1, que QuickTime solo abre desde el M3. Un panorámico «1440p» puede medir 1072 y no tener H.264, así que se mira cada vídeo, también los de una lista.
 - **WebM, Ogg, AVI, WMV y MPEG** (Wikimedia, por ejemplo) se convierten a H.264: no caben en un MP4 o no se abren en el Mac.
 - **Vista previa**: su información se guarda una hora y se reutiliza al descargar, lo que ahorra unos segundos.
+- **Varios enlaces** (`ui/src/Batch.tsx`): se consultan y se descargan de tres en tres, para que YouTube no limite el equipo. Los repetidos se quitan solos y una lista de reproducción va en su propia subcarpeta.
+- **Memoria**: la información de cada vídeo ocupa cerca de 1 MB; se suelta al terminar su descarga.
 - **Subtítulos automáticos**: hay que pedir también los del autor (`--write-subs`). Si no, yt-dlp borra el archivo `.srt` después de incrustarlo.
 
 ## PDF

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api, basename, bytes, clock, on, type DownloadFormat, type DownloadRequest, type Job, type Preview } from "./api";
+import { Batch, useBatch } from "./Batch";
+import { Choice } from "./Choice";
 import { JobRow } from "./JobRow";
+import { AUDIO, LIMITS, limitName, linksIn, listRequests } from "./links";
 import { useSetting } from "./Settings";
 
 interface Row {
@@ -8,17 +11,15 @@ interface Row {
   request: DownloadRequest;
   /** La calidad con el nombre que se eligió: «1440p» puede medir 1072. */
   quality: string | null;
+  outDir: string | null;
 }
-
-const AUDIO: [DownloadFormat, string][] = [["m4a", "M4A"], ["mp3", "MP3"], ["opus", "Opus"]];
-/** En una lista no se conocen las calidades de cada vídeo: se pide un máximo. */
-const LIMITS: [number | null, string][] = [[null, "La mejor"], [2160, "Hasta 4K"], [1080, "Hasta 1080p"], [720, "Hasta 720p"], [480, "Hasta 480p"]];
 
 export function Download({ enginesVersion, goToEngines, onConvert }: {
   enginesVersion: number;
   goToEngines: () => void;
   onConvert: (paths: string[]) => void;
 }) {
+  const [mode, setMode] = useState<"one" | "many">("one");
   const [link, setLink] = useState("");
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -35,6 +36,7 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
   const [outDir, setOutDir] = useSetting("downloadsDir");
   // Solo cuenta la última búsqueda, aunque una anterior responda después.
   const search = useRef(0);
+  const batch = useBatch(setError);
 
   useEffect(() => on<{ id: number } & Job>("job", ({ id, ...job }) => setJobs((old) => ({ ...old, [id]: job as Job }))), []);
   useEffect(() => {
@@ -77,11 +79,11 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
     setUpdating(false);
   }
 
-  async function start(requests: DownloadRequest[], quality: string | null) {
+  async function start(requests: DownloadRequest[], quality: string | null, dir = outDir) {
     setError(null);
     try {
-      const ids = await api.downloadLinks(requests, outDir);
-      setRows((old) => [...requests.map((request, n) => ({ id: ids[n], request, quality })), ...old]);
+      const ids = await api.downloadLinks(requests, dir);
+      setRows((old) => [...requests.map((request, n) => ({ id: ids[n], request, quality, outDir: dir })), ...old]);
       return true;
     } catch (e) {
       setError(String(e));
@@ -97,20 +99,15 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
     const requests: DownloadRequest[] =
       preview.kind === "video"
         ? [{ ...common, url: preview.url, title: preview.title, item: null, folder: null }]
-        : preview.entries.flatMap((e, n) => {
-            // Con el número delante, la carpeta queda en el orden de la lista.
-            const order = String(n + 1).padStart(String(preview.entries.length).length, "0");
-            return chosen.has(n) ? [{ ...common, url: e.url, title: `${order} ${e.title}`, item: e.item, folder: preview.title }] : [];
-          });
-    const limit = LIMITS.find(([r]) => r === res)?.[1].toLowerCase();
-    if (await start(requests, kind === "audio" ? null : (preview.kind === "list" ? limit : quality?.label) ?? null)) {
+        : listRequests(preview, common, chosen);
+    if (await start(requests, kind === "audio" ? null : (preview.kind === "list" ? limitName(res) : quality?.label) ?? null)) {
       setPreview(null);
       setLink("");
     }
   }
 
   async function retry(row: Row) {
-    if (await start([row.request], row.quality)) setRows((old) => old.filter((r) => r.id !== row.id));
+    if (await start([row.request], row.quality, row.outDir)) setRows((old) => old.filter((r) => r.id !== row.id));
   }
 
   const jobOf = (row: Row): Job => jobs[row.id] ?? { state: "running", progress: 0 };
@@ -118,6 +115,16 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
   const count = preview?.kind === "list" ? chosen.size : 1;
   const quality = preview?.kind === "video" ? preview.qualities.find((q) => q.res === res) : undefined;
   const outdated = error?.includes("Actualiza yt-dlp") || rows.some((r) => ((j) => j.state === "failed" && j.error.includes("Actualiza yt-dlp"))(jobOf(r)));
+
+  const folder = (
+    <label>
+      Guardar en
+      <button className="folder" title={outDir ?? undefined} onClick={async () => setOutDir((await api.pickFolder()) ?? outDir)}>
+        {outDir ? basename(outDir) : "Descargas"}
+      </button>
+      {outDir && <button className="quiet" onClick={() => setOutDir(null)} aria-label="Volver a Descargas">✕</button>}
+    </label>
+  );
 
   return (
     <div className="page download">
@@ -133,8 +140,22 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
         )}
       </header>
 
+      <div className="tabs" data-tauri-drag-region="deep">
+        <Choice
+          label="Cuántos enlaces"
+          value={mode}
+          options={[["one", "Un enlace"], ["many", "Varios enlaces"]]}
+          onChange={(next) => {
+            setMode(next);
+            setError(null);
+          }}
+        />
+      </div>
+
+      {mode === "many" && <Batch batch={batch} disabled={missing.length > 0} folder={folder} onError={setError} onStart={start} />}
       <form
         className="link-form"
+        hidden={mode !== "one"}
         onSubmit={(e) => {
           e.preventDefault();
           void look(link);
@@ -155,6 +176,12 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
             const text = e.clipboardData.getData("text").trim();
             if (!text) return;
             e.preventDefault();
+            if (linksIn(text).length > 1) {
+              setMode("many");
+              setError(null);
+              batch.add(text);
+              return;
+            }
             setLink(text);
             void look(text);
           }}
@@ -177,7 +204,7 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
         </p>
       )}
 
-      {preview && (
+      {mode === "one" && preview && (
         <section className="preview" aria-label="Vista previa">
           {preview.kind === "video" ? (
             <div className="card">
@@ -276,7 +303,6 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
                 </select>
               </label>
             )}
-            <span className="spacer" />
             <button className="primary" disabled={!count} onClick={download}>
               {preview.kind === "list" ? `Descargar ${count}` : "Descargar"}
             </button>
@@ -311,13 +337,8 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
       </ul>
 
       <footer>
-        <label>
-          Guardar en
-          <button className="folder" title={outDir ?? undefined} onClick={async () => setOutDir((await api.pickFolder()) ?? outDir)}>
-            {outDir ? basename(outDir) : "Descargas"}
-          </button>
-          {outDir && <button className="quiet" onClick={() => setOutDir(null)} aria-label="Volver a Descargas">✕</button>}
-        </label>
+        {/* Con enlaces en la lista, la carpeta se elige junto al botón de descargar. */}
+        {!(mode === "many" && batch.items.some((i) => !i.error)) && folder}
         <small className="terms">Descarga solo contenido propio, con licencia libre o con permiso.</small>
       </footer>
     </div>
