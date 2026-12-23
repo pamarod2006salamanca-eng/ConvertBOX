@@ -3,6 +3,7 @@ import { api, basename, bytes, on, useDrop, type Inspected, type Job, type PdfAc
 import { Choice } from "./Choice";
 import { JobRow } from "./JobRow";
 import { PageGrid, original, type Sheet } from "./PageGrid";
+import { useSetting } from "./Settings";
 
 interface Doc {
   path: string;
@@ -48,7 +49,7 @@ export function Pdf({ active, enginesVersion, goToEngines }: { active: boolean; 
   const [current, setCurrent] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [jobs, setJobs] = useState<Record<number, Job>>({});
-  const [outDir, setOutDir] = useState<string | null>(null);
+  const [outDir, setOutDir] = useSetting("outDir");
   const [error, setError] = useState<string | null>(null);
   const [absent, setAbsent] = useState<{ id: string; label: string }[]>([]);
 

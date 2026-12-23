@@ -5,6 +5,7 @@ import { JobRow } from "./JobRow";
 import { Stage } from "./Stage";
 import { Timeline } from "./Timeline";
 import { NONE, centered, changes, effective, finalSize, mirrored, turned, turnedSize } from "./edits";
+import { useSetting } from "./Settings";
 
 interface Clip {
   path: string;
@@ -41,7 +42,7 @@ export function Edit({ active, enginesVersion, goToEngines }: { active: boolean;
   const [current, setCurrent] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [jobs, setJobs] = useState<Record<number, Job>>({});
-  const [outDir, setOutDir] = useState<string | null>(null);
+  const [outDir, setOutDir] = useSetting("outDir");
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState<{ id: string; label: string }[]>([]);
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, basename, bytes, on, seconds, useDrop, type Category, type Inspected, type Job, type Quality, type Target } from "./api";
+import { api, basename, bytes, on, seconds, useDrop, type Category, type Inspected, type Job, type Request, type Target } from "./api";
+import { useSetting } from "./Settings";
 
 interface Item extends Inspected {
   to: string;
@@ -21,6 +22,10 @@ const SIDES = {
   video: [[3840, "4K"], [1920, "1080p"], [1280, "720p"], [854, "480p"]],
   image: [[4096, "4096 px"], [2048, "2048 px"], [1280, "1280 px"], [640, "640 px"]],
 } satisfies Partial<Record<Category, [number, string][]>>;
+/** Los demás solo se saben convirtiéndolos. */
+const ESTIMABLE: Category[] = ["video", "audio", "image"];
+/** Con más archivos, calcularlos todos sería casi convertirlos dos veces. */
+const MAX_ESTIMATES = 20;
 /** Destinos que casi todo el mundo busca, por orden de preferencia. */
 const FAVORITES: Record<Category, string[]> = {
   video: ["mp4", "mkv"],
@@ -50,9 +55,11 @@ export function Convert({ active, incoming, enginesVersion, goToEngines }: {
   const [items, setItems] = useState<Item[]>([]);
   // Aparte de la lista: un aviso puede llegar antes que la respuesta de `submit`.
   const [jobs, setJobs] = useState<Record<number, Job>>({});
-  const [quality, setQuality] = useState<Quality>("fast");
+  const [quality, setQuality] = useSetting("quality");
   const [maxSide, setMaxSide] = useState<number | null>(null);
-  const [outDir, setOutDir] = useState<string | null>(null);
+  const [outDir, setOutDir] = useSetting("outDir");
+  // Por archivo y opciones. `null`: no se puede saber.
+  const [estimates, setEstimates] = useState<Record<string, number | null>>({});
   const [error, setError] = useState<string | null>(null);
   const paths = useRef<string[]>([]);
   paths.current = items.map((i) => i.path);
@@ -110,7 +117,7 @@ export function Convert({ active, incoming, enginesVersion, goToEngines }: {
     setError(null);
     try {
       const ids = await api.submit(
-        list.map((i) => ({ input: i.path, to: i.to, outDir, options: { quality, maxSide } })),
+        list.map(requestOf),
       );
       const byPath = new Map(list.map((i, n) => [i.path, ids[n]]));
       setItems((old) => old.map((i) => (byPath.has(i.path) ? { ...i, job: byPath.get(i.path) } : i)));
@@ -118,6 +125,23 @@ export function Convert({ active, incoming, enginesVersion, goToEngines }: {
       setError(String(e));
     }
   }
+
+  const requestOf = (i: Item): Request => ({ input: i.path, to: i.to, outDir, options: { quality, maxSide } });
+  const keyOf = (i: Item) => JSON.stringify([i.path, i.to, quality, maxSide]);
+  const waiting = ready.slice(0, MAX_ESTIMATES).filter((i) => ESTIMABLE.includes(i.format!.category) && estimates[keyOf(i)] === undefined);
+  // De uno en uno, y nada mientras se convierte.
+  const next = busy.length ? undefined : waiting[0];
+  const nextKey = next && keyOf(next);
+  useEffect(() => {
+    if (!next || !nextKey) return;
+    let stale = false;
+    const save = (size: number | null) => !stale && setEstimates((old) => ({ ...old, [nextKey]: size }));
+    const timer = setTimeout(() => void api.estimate(requestOf(next)).then(save, () => save(null)), 300);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [nextKey]);
 
   const sizes = SIDES[ready.some((i) => i.format?.category === "video") ? "video" : "image"];
   const canResize = ready.some((i) => i.format?.category === "video" || i.format?.category === "image");
@@ -168,6 +192,7 @@ export function Convert({ active, incoming, enginesVersion, goToEngines }: {
             key={item.path}
             item={item}
             job={jobOf(item)}
+            estimate={jobOf(item)?.state === "done" ? null : estimates[keyOf(item)]}
             missing={target(item)?.missing ?? []}
             // Elegir otro formato en uno ya convertido lo deja listo para repetir.
             onTarget={(to) => update(item.path, { to, job: undefined })}
@@ -237,9 +262,10 @@ function TargetSelect({ targets, value, onChange, disabled }: {
   );
 }
 
-function Row({ item, job, missing, onTarget, onRemove, onRetry, goToEngines }: {
+function Row({ item, job, estimate, missing, onTarget, onRemove, onRetry, goToEngines }: {
   item: Item;
   job?: Job;
+  estimate?: number | null;
   missing: string[];
   onTarget: (id: string) => void;
   onRemove: () => void;
@@ -251,7 +277,7 @@ function Row({ item, job, missing, onTarget, onRemove, onRetry, goToEngines }: {
     <li className={job?.state}>
       <div className="name">
         <span title={item.path}>{item.name}</span>
-        <small>{bytes(item.size)}</small>
+        <small>{bytes(item.size)}{estimate ? `, quedará en unos ${bytes(estimate)}` : ""}</small>
       </div>
       {item.format ? (
         <div className="route">

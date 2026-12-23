@@ -58,6 +58,8 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 - **RAR en partes**: se elige la primera (`.part1.rar`, o `.rar` si las demás son `.r00`…) y las otras se buscan en su carpeta.
 - **Menú y selectores en español**: el menú está en `src-tauri/src/menu.rs`; los selectores de macOS siguen a `CFBundleLocalizations`, en `Info.plist`.
 - **Aviso al terminar**: solo sale si la ventana no está delante y Transmuta tiene permiso en Ajustes del Sistema → Notificaciones. Sin permiso, macOS lo guarda en el Centro de notificaciones sin mostrarlo.
+- **Estimación del tamaño** (`Converter::estimate`): se mide, no se calcula. Las imágenes se convierten aparte, y del vídeo y el audio se prueban tres trozos de 4 s. En las pruebas sale entre 1,00 y 1,18 veces el tamaño real. De documentos y comprimidos no se dice nada.
+- **Ajustes** (`src-tauri/src/settings.rs`): `ajustes.json`, junto al historial. Una carpeta que ya no existe se ignora al abrir.
 
 ## Descargas
 

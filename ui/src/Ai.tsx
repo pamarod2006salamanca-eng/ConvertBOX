@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, basename, bytes, on, useDrop, type AiAction, type AiRequest, type AiStatus, type Category, type Job } from "./api";
 import { Choice } from "./Choice";
 import { JobRow } from "./JobRow";
+import { useSetting } from "./Settings";
 
 interface Item {
   path: string;
@@ -39,7 +40,7 @@ export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; e
   const [tool, setTool] = useState<Tool>("transcribe");
   const [rows, setRows] = useState<Row[]>([]);
   const [jobs, setJobs] = useState<Record<number, Job>>({});
-  const [outDir, setOutDir] = useState<string | null>(null);
+  const [outDir, setOutDir] = useSetting("outDir");
   const [error, setError] = useState<string | null>(null);
   const [absent, setAbsent] = useState<{ id: string; label: string }[]>([]);
   const [status, setStatus] = useState<AiStatus | null>(null);

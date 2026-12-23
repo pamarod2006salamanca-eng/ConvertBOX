@@ -1,7 +1,7 @@
 //! Historial de conversiones y descargas, en un archivo JSON.
 
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::{fs, path::{Path, PathBuf}, sync::Mutex};
 
 const MAX: usize = 500;
 
@@ -49,16 +49,17 @@ impl History {
         self.save(&entries);
     }
 
-    /// Escribe aparte y renombra: un cierre a medias no estropea el historial.
     fn save(&self, entries: &[Entry]) {
-        let temp = self.file.with_extension("tmp");
-        let result = (|| {
-            fs::create_dir_all(self.file.parent().unwrap())?;
-            fs::write(&temp, serde_json::to_vec(entries)?)?;
-            fs::rename(&temp, &self.file)
-        })();
-        if let Err(e) = result {
+        if let Err(e) = write_json(&self.file, entries) {
             eprintln!("No se pudo guardar el historial: {e}");
         }
     }
+}
+
+/// Escribe aparte y renombra: un cierre a medias no estropea el archivo.
+pub fn write_json(file: &Path, value: &(impl Serialize + ?Sized)) -> std::io::Result<()> {
+    let temp = file.with_extension("tmp");
+    fs::create_dir_all(file.parent().unwrap())?;
+    fs::write(&temp, serde_json::to_vec(value)?)?;
+    fs::rename(&temp, file)
 }

@@ -3,10 +3,12 @@
 mod history;
 #[cfg(target_os = "macos")]
 mod menu;
+mod settings;
 
 use base64::{Engine as _, prelude::BASE64_STANDARD as BASE64};
 use history::{Entry, History};
 use serde::Serialize;
+use settings::{Settings, Store};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -17,6 +19,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
 use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
 use transmuta_core::{
     JobContext,
     convert::{Converter, Target},
@@ -47,6 +50,10 @@ struct Started {
 /// Archivos recibidos con «Abrir con» que la interfaz aún no ha recogido.
 #[derive(Default)]
 struct Opened(Mutex<Vec<PathBuf>>);
+
+/// Detiene la estimación en marcha, para no quitarle sitio a los trabajos.
+#[derive(Default)]
+struct Estimating(Mutex<CancellationToken>);
 
 #[derive(Serialize)]
 struct Inspected {
@@ -99,8 +106,22 @@ fn inspect(paths: Vec<PathBuf>, queue: State<'_, Queue>) -> Vec<Inspected> {
         .collect()
 }
 
+/// Cuánto ocupará una conversión. Cada consulta detiene la anterior.
 #[tauri::command]
-async fn submit(requests: Vec<Request>, queue: State<'_, Queue>, pending: State<'_, Pending>) -> Result<Vec<u64>, ()> {
+async fn estimate(request: Request, queue: State<'_, Queue>, estimating: State<'_, Estimating>) -> Result<Option<u64>, String> {
+    let ctx = JobContext::silent();
+    std::mem::replace(&mut *estimating.0.lock().unwrap(), ctx.cancel.clone()).cancel();
+    queue.converter().estimate(&request.input, &request.to, &request.options, &ctx).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn submit(
+    requests: Vec<Request>,
+    queue: State<'_, Queue>,
+    pending: State<'_, Pending>,
+    estimating: State<'_, Estimating>,
+) -> Result<Vec<u64>, ()> {
+    estimating.0.lock().unwrap().cancel();
     // El candado se mantiene para que ningún trabajo termine antes de apuntarse.
     let mut pending = pending.lock().unwrap();
     Ok(requests
@@ -322,6 +343,17 @@ fn take_opened(opened: State<'_, Opened>) -> Vec<PathBuf> {
 }
 
 #[tauri::command]
+fn settings(store: State<'_, Store>) -> Settings {
+    store.get()
+}
+
+#[tauri::command]
+fn set_settings(settings: Settings, app: AppHandle, store: State<'_, Store>) -> Result<(), String> {
+    app.set_theme(settings.theme.into());
+    store.set(settings)
+}
+
+#[tauri::command]
 fn history(history: State<'_, History>) -> Vec<Entry> {
     history.list()
 }
@@ -358,7 +390,7 @@ fn record(app: &AppHandle, started: Started, state: &JobState) {
 
 fn notify_if_away(app: &AppHandle) {
     let focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
-    if !focused {
+    if !focused && app.state::<Store>().get().notify {
         let _ = app.notification().builder().title("Transmuta").body("Ha terminado todo lo que estaba en marcha.").show();
     }
 }
@@ -374,6 +406,10 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             app.manage(Pending::default());
+            app.manage(Estimating::default());
+            let store = Store::open(app.path().app_data_dir()?.join("ajustes.json"));
+            app.handle().set_theme(store.get().theme.into());
+            app.manage(store);
             // En Windows, «Abrir con» pasa los archivos como argumentos.
             let args = std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists());
             app.state::<Opened>().0.lock().unwrap().extend(args);
@@ -384,7 +420,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            inspect, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, ai_status, ai_download, ai_run, ai_text, reveal, take_opened, history, clear_history
+            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, ai_status, ai_download, ai_run, ai_text, reveal, take_opened, history, clear_history, settings, set_settings
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo abrir la ventana")

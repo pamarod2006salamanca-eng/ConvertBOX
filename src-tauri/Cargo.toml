@@ -15,4 +15,5 @@ tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 tokio.workspace = true
+tokio-util.workspace = true
 transmuta-core = { path = "../crates/core" }

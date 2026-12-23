@@ -48,6 +48,42 @@ impl Engine for Ffmpeg {
     }
 }
 
+/// Calcula cuánto ocupará, a partir de unos trozos convertidos de verdad.
+pub async fn estimate(input: &Path, from: &str, to: &str, options: &Options, ctx: &JobContext) -> Result<u64> {
+    const PIECES: usize = 3;
+    const SECONDS: f64 = 4.0;
+    let probe = probe(input, ctx).await?;
+    let total = probe.duration().ok_or_else(|| Error::engine(NAME, "no se sabe cuánto dura"))?;
+    let mut args = plan(&probe, from, to, options, hardware_h264(ctx).await)?;
+    let dir = tempfile::tempdir()?;
+    let output = dir.path().join(format!("out.{to}"));
+    let mut fixed = 0;
+    if AUDIO.contains(&to) {
+        if probe.cover().is_some() {
+            // La carátula se mide aparte: si no, contaría una vez por trozo.
+            run(&["-t".into(), "0.1".into()], input, &args, &output, None, ctx).await?;
+            fixed = output.metadata()?.len();
+        }
+        args.push("-vn".into());
+    } else if args.windows(2).any(|a| a == ["-c:v", "copy"]) {
+        return Ok(input.metadata()?.len());
+    }
+    let sampled = SECONDS * PIECES as f64;
+    let pieces: Vec<(f64, f64)> = if total <= sampled * 1.5 {
+        vec![(0.0, total)]
+    } else {
+        (0..PIECES).map(|i| ((i as f64 + 0.5) * total / PIECES as f64 - SECONDS / 2.0, SECONDS)).collect()
+    };
+    let (mut size, mut seconds) = (0, 0.0);
+    for (start, length) in pieces {
+        let before = ["-ss".into(), start.to_string(), "-t".into(), length.to_string()];
+        run(&before, input, &args, &output, None, ctx).await?;
+        size += output.metadata()?.len();
+        seconds += length;
+    }
+    Ok(fixed + (size as f64 * total / seconds) as u64)
+}
+
 /// Lanza FFmpeg y sigue su avance. `before` son opciones de lectura.
 pub async fn run(before: &[String], input: &Path, args: &[String], output: &Path, duration: Option<f64>, ctx: &JobContext) -> Result<()> {
     let mut cmd = runner::command(&locate::require("ffmpeg", "ffmpeg")?);

@@ -7,6 +7,8 @@ import { Edit } from "./Edit";
 import { Engines } from "./Engines";
 import { History } from "./History";
 import { Pdf } from "./Pdf";
+import { Settings, SettingsContext } from "./Settings";
+import { api, type AppSettings } from "./api";
 import "./styles.css";
 
 const PAGES = [
@@ -17,16 +19,19 @@ const PAGES = [
   { id: "ai", label: "IA" },
   { id: "history", label: "Historial" },
   { id: "engines", label: "Motores" },
+  { id: "settings", label: "Ajustes" },
 ] as const;
 type Page = (typeof PAGES)[number]["id"];
 
-function App() {
+function App({ saved }: { saved: AppSettings }) {
+  const [settings, setSettings] = useState(saved);
   const [page, setPage] = useState<Page>("convert");
   // Cambia al instalar un motor, para volver a preguntar qué se puede convertir.
   const [enginesVersion, setEnginesVersion] = useState(0);
   // Archivos que otra pantalla manda a convertir.
   const [incoming, setIncoming] = useState<string[]>([]);
   return (
+    <SettingsContext value={settings}>
     <div className="app">
       <nav aria-label="Secciones">
         <span className="brand">Transmuta</span>
@@ -62,13 +67,17 @@ function App() {
         </div>
         {page === "history" && <History />}
         {page === "engines" && <Engines onInstalled={() => setEnginesVersion((v) => v + 1)} />}
+        {page === "settings" && <Settings onChange={setSettings} />}
       </main>
     </div>
+    </SettingsContext>
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+void api.settings().then((saved) =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App saved={saved} />
+    </StrictMode>,
+  ),
 );

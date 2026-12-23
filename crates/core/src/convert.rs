@@ -77,6 +77,27 @@ impl Converter {
             .collect()
     }
 
+    /// Lo que ocuparía el resultado, midiendo de verdad: las imágenes se
+    /// convierten aparte y del vídeo y el audio se prueban unos trozos.
+    /// `None` si solo se puede saber haciendo todo el trabajo.
+    pub async fn estimate(&self, input: &Path, to: &str, options: &Options, ctx: &JobContext) -> Result<Option<u64>> {
+        use Category::*;
+        let from = detect::detect(input)?;
+        let to = formats::by_id(to).ok_or_else(|| Error::UnknownFormat(to.into()))?;
+        match (from.category, to.category) {
+            (Image, Image) => {
+                let dir = tempfile::tempdir()?;
+                let files = self.convert(input, to.id, dir.path(), options, ctx).await?;
+                Ok(Some(files.iter().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum()))
+            }
+            (Video, Video | Audio | Image) | (Audio, Audio) => {
+                let _permit = self.permit(4, ctx).await?;
+                engines::ffmpeg::estimate(input, from.id, to.id, options, ctx).await.map(Some)
+            }
+            _ => Ok(None),
+        }
+    }
+
     /// Convierte `input` y deja el resultado en `out_dir`. El original no se toca.
     pub async fn convert(
         &self,

@@ -163,8 +163,18 @@ export interface HistoryEntry {
   at: number;
 }
 
+export interface AppSettings {
+  outDir: string | null;
+  downloadsDir: string | null;
+  quality: Quality;
+  theme: "system" | "light" | "dark";
+  notify: boolean;
+}
+
 export const api = {
   inspect: (paths: string[]) => invoke<Inspected[]>("inspect", { paths }),
+  /** Bytes que ocupará, o nada si no se puede saber sin convertirlo. */
+  estimate: (request: Request) => invoke<number | null>("estimate", { request }),
   submit: (requests: Request[]) => invoke<number[]>("submit", { requests }),
   cancel: (id: number) => invoke<void>("cancel", { id }),
   pickFiles: () => invoke<string[]>("pick_files"),
@@ -192,6 +202,8 @@ export const api = {
   takeOpened: () => invoke<string[]>("take_opened"),
   history: () => invoke<HistoryEntry[]>("history"),
   clearHistory: () => invoke<void>("clear_history"),
+  settings: () => invoke<AppSettings>("settings"),
+  setSettings: (settings: AppSettings) => invoke<void>("set_settings", { settings }),
 };
 
 /** Escucha un evento y devuelve cómo dejar de hacerlo, listo para `useEffect`. */

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, basename, bytes, clock, on, type DownloadFormat, type DownloadRequest, type Job, type Preview } from "./api";
 import { JobRow } from "./JobRow";
+import { useSetting } from "./Settings";
 
 interface Row {
   id: number;
@@ -31,7 +32,7 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
   const [res, setRes] = useState<number | null>(1080);
   const [subtitle, setSubtitle] = useState("");
   const [chosen, setChosen] = useState<Set<number>>(new Set());
-  const [outDir, setOutDir] = useState<string | null>(null);
+  const [outDir, setOutDir] = useSetting("downloadsDir");
   // Solo cuenta la última búsqueda, aunque una anterior responda después.
   const search = useRef(0);
 
