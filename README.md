@@ -16,6 +16,7 @@ Para añadir un motor: crear un archivo en `crates/core/src/engines`, implementa
 npm install
 npm run tauri dev                    # desarrollo
 npm run tauri build -- --bundles app # app de macOS
+CI=true npm run tauri build -- --bundles app,dmg # con instalador; CI evita abrir ventanas de Finder
 cargo test                           # necesita todos los motores
 cargo test --test descargas -- --ignored                        # descargas reales
 cargo test --test descargas_mas -- --ignored                    # 4K, listas y otras webs

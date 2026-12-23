@@ -241,7 +241,7 @@ export function bytes(n: number): string {
     n /= 1000;
     i++;
   }
-  return `${n.toLocaleString("es", { maximumFractionDigits: n < 10 && i > 0 ? 1 : 0 })} ${units[i]}`;
+  return `${n.toLocaleString("es", { maximumFractionDigits: n < 10 && i > 0 ? 1 : 0 })}\u00a0${units[i]}`;
 }
 
 /** Duración como 2:26 o 1:02:26. */

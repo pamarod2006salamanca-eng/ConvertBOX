@@ -65,6 +65,13 @@ h1 { font-size: 20px; font-weight: 620; letter-spacing: -0.015em; margin: 0 auto
 .route b { font-weight: 550; text-align: right; line-height: 1.2; }
 .route.unknown { display: block; color: var(--muted); text-align: right; }
 
+/* En una ventana estrecha manda el nombre del archivo. */
+@media (max-width: 900px) {
+  .files li { grid-template-columns: minmax(0, 1fr) 212px 104px 24px; gap: 10px; }
+  .route { grid-template-columns: 62px 1fr 106px; gap: 8px; }
+  .status { flex-wrap: wrap; }
+}
+
 /* La flecha es también la barra de progreso. */
 .arrow { position: relative; height: 2px; border-radius: 2px; margin-right: 5px;
   background: linear-gradient(var(--copper), var(--copper)) no-repeat left / calc(var(--p) * 100%) 100% var(--line); }
@@ -190,6 +197,7 @@ footer .primary { margin-left: auto; }
 .handle::after { content: ""; position: absolute; inset: 30% 5px; border-radius: 1px; background: var(--on-copper); }
 .handle.from { translate: -100% 0; border-radius: 7px 0 0 7px; }
 .handle.to { border-radius: 0 7px 7px 0; }
+.times > div { display: flex; align-items: center; gap: 6px; }
 .times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 10px; }
 .times output { min-width: 52px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .times label { display: flex; align-items: center; gap: 6px; color: var(--muted); }

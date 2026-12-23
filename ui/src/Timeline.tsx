@@ -94,10 +94,14 @@ export function Timeline({ path, duration, start, end, at, wave, playing, onPlay
         {playing !== null && <button className="secondary" onClick={onPlay}>{playing ? "Pausa" : "Reproducir"}</button>}
         <output>{stamp(at)}</output>
         <span className="spacer" />
-        <Time label="Desde" value={start} onChange={setStart} />
-        <button className="quiet" title="Empezar en el punto que se ve" aria-label="Empezar aquí" onClick={() => setStart(at)}>Aquí</button>
-        <Time label="Hasta" value={end} onChange={setEnd} />
-        <button className="quiet" title="Terminar en el punto que se ve" aria-label="Terminar aquí" onClick={() => setEnd(at)}>Aquí</button>
+        <div>
+          <Time label="Desde" value={start} onChange={setStart} />
+          <button className="quiet" title="Empezar en el punto que se ve" aria-label="Empezar aquí" onClick={() => setStart(at)}>Aquí</button>
+        </div>
+        <div>
+          <Time label="Hasta" value={end} onChange={setEnd} />
+          <button className="quiet" title="Terminar en el punto que se ve" aria-label="Terminar aquí" onClick={() => setEnd(at)}>Aquí</button>
+        </div>
       </div>
     </div>
   );
