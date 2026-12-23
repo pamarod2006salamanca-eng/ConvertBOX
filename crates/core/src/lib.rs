@@ -1,5 +1,6 @@
 //! Núcleo de Transmuta: no sabe nada de ventanas ni de interfaz.
 
+mod awake;
 pub mod convert;
 pub mod detect;
 pub mod engines;

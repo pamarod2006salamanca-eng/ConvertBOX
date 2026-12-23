@@ -12,6 +12,8 @@ const STDERR_TAIL: usize = 12;
 pub fn command(program: &Path) -> Command {
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    // Ajuste solo para esta app: está en `src-tauri/Info.plist`.
+    cmd.env_remove("MallocLargeCache");
     // Grupo propio, para poder detener también a los programas que lance.
     #[cfg(unix)]
     cmd.process_group(0);

@@ -150,6 +150,17 @@ pub static PACKAGES: &[Package] = &[
         dirs: &[],
         winget: "UB-Mannheim.TesseractOCR",
     },
+    Package {
+        id: "whisper",
+        label: "whisper.cpp",
+        purpose: "Transcribir y crear subtítulos",
+        program: "whisper-cli",
+        brew: "whisper.cpp",
+        cask: false,
+        dirs: &[],
+        // No está en winget.
+        winget: "",
+    },
 ];
 
 #[derive(Debug, Serialize)]

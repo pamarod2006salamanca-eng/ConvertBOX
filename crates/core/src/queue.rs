@@ -1,6 +1,6 @@
 //! Cola de trabajos: arranca, informa y cancela.
 
-use crate::{Error, JobContext, Options, Result, convert::Converter};
+use crate::{awake::Awake, Error, JobContext, Options, Result, convert::Converter};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -84,7 +84,9 @@ impl Queue {
         let work = work(JobContext::new(cancel, throttled(id, listener.clone())));
         tokio::spawn(async move {
             let started = Instant::now();
+            let awake = Awake::new();
             let result = work.await;
+            drop(awake);
             running.lock().unwrap().remove(&id);
             listener(Event {
                 id,

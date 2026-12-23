@@ -59,7 +59,7 @@ async fn video_con_subtitulos_y_sin_pisar() {
     let info = probe(&files[0]);
     assert!(info.contains("h264|height=360") && info.contains("aac") && info.contains("mov_text"), "{info}");
     assert!(fs::read_to_string(&files[1]).unwrap().contains("-->"));
-    let seen = seen.lock().unwrap();
+    let seen = seen.lock().unwrap().clone();
     assert!(seen.len() > 3 && seen.is_sorted() && *seen.last().unwrap() > 0.9, "{seen:?}");
 
     let again = downloader.download(&r, dir.path(), &JobContext::silent()).await.unwrap();

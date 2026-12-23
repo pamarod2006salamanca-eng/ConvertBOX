@@ -23,6 +23,7 @@ use transmuta_core::{
     locate,
     queue::{Event, Queue, Request, State as JobState},
     tools::{
+        ai::{self, Ai},
         download::{self, Downloader},
         edit,
         pdf,
@@ -221,6 +222,46 @@ async fn edit_run(
         .collect())
 }
 
+#[tauri::command]
+fn ai_status(ai: State<'_, Arc<Ai>>) -> ai::Status {
+    ai.status()
+}
+
+/// No queda en el historial: es una preparación, no un resultado.
+#[tauri::command]
+async fn ai_download(id: String, ai: State<'_, Arc<Ai>>, queue: State<'_, Queue>) -> Result<u64, ()> {
+    let ai = ai.inner().clone();
+    Ok(queue.spawn(move |ctx| async move { ai.models.download(&id, &ctx).await.map(|()| vec![]) }))
+}
+
+/// Sin carpeta indicada, guarda junto al original.
+#[tauri::command]
+async fn ai_run(
+    requests: Vec<ai::Request>,
+    out_dir: Option<PathBuf>,
+    ai: State<'_, Arc<Ai>>,
+    queue: State<'_, Queue>,
+    pending: State<'_, Pending>,
+) -> Result<Vec<u64>, ()> {
+    let mut pending = pending.lock().unwrap();
+    Ok(requests
+        .into_iter()
+        .map(|request| {
+            let dir = out_dir.clone().or_else(|| request.path.parent().map(Into::into)).unwrap_or_default();
+            let started = Started { input: request.path.clone(), title: None, to: request.action.label().into() };
+            let (ai, converter) = (ai.inner().clone(), queue.converter().clone());
+            let id = queue.spawn(move |ctx| async move { ai.run(&converter, &request, &dir, &ctx).await });
+            pending.insert(id, started);
+            id
+        })
+        .collect())
+}
+
+#[tauri::command(async)]
+fn ai_text(path: PathBuf) -> Result<String, String> {
+    ai::read_text(&path).map_err(|e| e.to_string())
+}
+
 fn data_url(image: &[u8]) -> String {
     if image.is_empty() {
         return String::new();
@@ -332,12 +373,13 @@ fn main() {
             let args = std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists());
             app.state::<Opened>().0.lock().unwrap().extend(args);
             app.manage(History::open(app.path().app_data_dir()?.join("historial.json")));
+            app.manage(Arc::new(Ai::new(app.path().app_data_dir()?.join("modelos"))));
             app.manage(Arc::new(Downloader::new()));
             app.manage(Queue::new(Converter::default(), move |event| on_event(&handle, event)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            inspect, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, reveal, take_opened, history, clear_history
+            inspect, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, ai_status, ai_download, ai_run, ai_text, reveal, take_opened, history, clear_history
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo abrir la ventana")

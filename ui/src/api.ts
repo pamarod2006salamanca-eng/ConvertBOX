@@ -139,6 +139,20 @@ export interface EditRequest {
   path: string;
   edits: Edits;
 }
+export type AiAction =
+  | { tool: "transcribe"; language: string; formats: ("txt" | "srt" | "vtt")[] }
+  /** Sin `file`, los subtítulos salen de transcribir la voz. */
+  | { tool: "subtitle"; language: string; burn: boolean; file: string | null }
+  | { tool: "background"; mode: "fast" | "best"; format: "png" | "webp" };
+export interface AiRequest {
+  path: string;
+  action: AiAction;
+}
+export interface AiStatus {
+  models: { id: string; label: string; bytes: number; ready: boolean }[];
+  /** Este sistema tiene el modo rápido para quitar el fondo. */
+  fast: boolean;
+}
 export interface HistoryEntry {
   input: string;
   title: string | null;
@@ -167,6 +181,11 @@ export const api = {
   editPreview: (path: string, at: number) => invoke<string>("edit_preview", { path, at }),
   editStrip: (path: string, count: number) => invoke<string[]>("edit_strip", { path, count }),
   editRun: (requests: EditRequest[], outDir: string | null) => invoke<number[]>("edit_run", { requests, outDir }),
+  aiStatus: () => invoke<AiStatus>("ai_status"),
+  /** Devuelve un trabajo, que avisa de su avance como los demás. */
+  aiDownload: (id: string) => invoke<number>("ai_download", { id }),
+  aiRun: (requests: AiRequest[], outDir: string | null) => invoke<number[]>("ai_run", { requests, outDir }),
+  aiText: (path: string) => invoke<string>("ai_text", { path }),
   /** Dirección para enseñar un archivo que `editInfo` ya ha leído. */
   fileUrl: (path: string) => convertFileSrc(path),
   reveal: (path: string) => invoke<void>("reveal", { path }),

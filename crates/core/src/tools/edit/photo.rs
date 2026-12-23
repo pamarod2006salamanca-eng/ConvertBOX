@@ -109,7 +109,7 @@ pub async fn edit(path: &Path, from: &'static str, info: &Info, e: &Edits, dir: 
     .await
 }
 
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+pub async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
     tokio::task::spawn_blocking(move || {
         // mozjpeg avisa de los errores con un pánico.
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err(Error::engine("Imagen", "imagen dañada o no admitida")))

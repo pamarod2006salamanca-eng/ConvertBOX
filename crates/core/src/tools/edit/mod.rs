@@ -8,6 +8,8 @@ mod media;
 mod metadata;
 mod photo;
 
+pub(crate) use photo::{animated, blocking};
+
 use crate::{Error, JobContext, Quality, Result, convert::Converter, detect, engines::ffmpeg, formats::{Category, Format}, output};
 use serde::{Deserialize, Serialize};
 use std::{path::{Path, PathBuf}, sync::Arc};
@@ -128,7 +130,7 @@ pub async fn info(path: &Path, ctx: &JobContext) -> Result<Info> {
 }
 
 /// Lo que dice el motor al no poder leer un archivo no ayuda a nadie.
-fn unreadable(e: Error) -> Error {
+pub(crate) fn unreadable(e: Error) -> Error {
     match e {
         Error::Engine { .. } => invalid("No se puede leer este archivo. Puede estar dañado o incompleto."),
         e => e,

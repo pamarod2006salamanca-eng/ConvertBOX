@@ -1,6 +1,6 @@
 # Transmuta
 
-Conversor de archivos y descargador de vídeos de escritorio para macOS y Windows. Todo se procesa en local; solo usan Internet las descargas y la instalación de motores.
+Conversor de archivos y descargador de vídeos de escritorio para macOS y Windows. Todo se procesa en local; solo usan Internet las descargas, la instalación de motores y, la primera vez, los modelos de IA.
 
 ## Estructura
 
@@ -18,15 +18,23 @@ npm run tauri dev                    # desarrollo
 npm run tauri build -- --bundles app # app de macOS
 cargo test                           # necesita todos los motores
 cargo test --test descargas -- --ignored                        # descargas reales
+cargo test --test ia -- --ignored                               # descarga real de un modelo
 cargo run -p transmuta-core --example enlace -- URL             # qué se sabe de un enlace
 ```
 
-En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-dlp deno qpdf mupdf-tools ghostscript tesseract-lang` y `brew install --cask libreoffice calibre`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
+En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-dlp deno qpdf mupdf-tools ghostscript tesseract-lang whisper.cpp` y `brew install --cask libreoffice calibre`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
 
 ## Decisiones medidas en un M3
 
-- **Transcripción**, whisper.cpp con `large-v3-turbo-q5_0`: 40 s de audio en español en unos 11 s; 0 % de error con voz sintética limpia y 4,3 % con ruido a 5 dB.
-- **Quitar fondo**, BiRefNet lite en CPU: 17-20 s por imagen y resultado muy preciso. CoreML con GPU tarda 49 s y con el chip neuronal se bloquea al cargar. La función nativa de macOS (Vision) tarda 0,04 s, pero falla en casos difíciles. Habrá un modo rápido con Vision y otro de máxima calidad con BiRefNet.
+- **Transcripción**, whisper.cpp con `large-v3-turbo-q5_0`: 0 % de error con voz sintética limpia y 4,3 % con ruido a 5 dB. Frente a MLX, con 232 s de audio en español:
+
+  | Motor | Tiempo | Palabras erróneas |
+  |---|---|---|
+  | whisper.cpp (q5) | 40 s | 1,5 % |
+  | MLX (q4) | 31 s | 2,2 % |
+
+  MLX es 1,3 veces más rápido. Se había acordado añadirlo solo a partir de 1,5, así que no se incluye.
+- **Quitar fondo**, BiRefNet lite en CPU: 10-20 s por imagen y resultado muy preciso. CoreML con GPU tarda 49 s y con el chip neuronal se bloquea al cargar. WebGPU tarda 9-10 s, pero falla si no se apartan 63 operaciones a mano y añade otra biblioteca. La función nativa de macOS (Vision) tarda menos de 0,1 s, aunque falla en casos difíciles: es el modo rápido.
 - **Imágenes**, 100 fotos JPG de 12 Mpx reducidas a 2048 px. El motor propio es el más rápido:
 
   | Destino | Rust | libvips | ImageMagick |
@@ -41,6 +49,9 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 - **Fuentes en LibreOffice** (`engines/fonts.rs`): con una fuente que no tiene, elige otra que dibuja «113 066» y deja «1130#66» al copiar el texto del PDF. Se sustituyen solo las que faltan.
 - **CSV** (`engines/libreoffice.rs`): los códigos con ceros delante, los teléfonos y los decimales ambiguos se importan como texto. Si no, «01001» acaba en 1001 y «1234,567» en 1234567.
 - **Red**: Pandoc descarga las imágenes enlazadas. Se le asigna un proxy inexistente para que nada salga del equipo.
+- **App tapada** (`awake.rs`): macOS baja la prioridad de las apps ocultas y quitar un fondo pasaba de 15 a 39 s. Mientras hay trabajos se le pide que no lo haga ni duerma el equipo.
+- **Memoria al quitar fondos** (`src-tauri/Info.plist`): macOS se guardaba unos 7 GB ya liberados. Con `MallocLargeCache=0` quedan 19 MB, sin perder velocidad. Con `tauri dev` no se aplica.
+- **AVI y MPG a MKV** (`+genpts`): esos formatos no dicen cuándo se ve cada fotograma y, sin calcularlo, la copia falla. Pasa con casi todos los DivX.
 - **FB2** pasa siempre por Calibre, porque Pandoc borra las tablas.
 - **PDF a Word** usa Calibre: deja párrafos editables, pero pierde las tablas. LibreOffice conserva el aspecto con cajas de texto sueltas.
 
@@ -74,3 +85,15 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 - **HDR**: se conserva en HEVC de 10 bits si el formato lo admite; si no, se adapta el color. También al convertir.
 - **Volumen**: se lleva a −16 LUFS con una ganancia fija y un límite de picos de −1,5 dBTP.
 - **Vista previa**: la ventana abre el archivo directamente y solo tiene permiso para los que se han abierto en Editar. Si no entiende el formato, enseña fotogramas sueltos y no se puede reproducir.
+
+## IA
+
+`tools/ai` reúne la transcripción (`transcribe.rs` y `subtitles.rs`), el recorte (`background.rs` y `vision.rs`) y la descarga de modelos (`models.rs`).
+
+- **Modelos**: se bajan de Hugging Face al pulsar el botón, siempre de una versión fijada y con su huella SHA-256. Quedan en la carpeta `modelos` de los datos de la app. Una descarga interrumpida continúa donde se quedó.
+- **Silencios**: Whisper se inventa frases («Thank you.») donde nadie habla. Por eso siempre pasa antes el detector de voz Silero.
+- **Subtítulos**: se piden los tiempos palabra a palabra y los textos se reparten aquí, en dos líneas de unas 42 letras. El reparto de whisper.cpp deja palabras sueltas en pantalla.
+- **Pista o imagen**: como pista no se toca el vídeo; AVI, WMV, FLV, MPG y TS pasan a MKV porque no guardan subtítulos. Fijos en la imagen, hay que recomprimir.
+- **Un modelo a la vez**: llenan la gráfica y la memoria. El del fondo se reutiliza en un lote y se suelta al terminar; mientras trabaja usa unos 7,5 GB.
+- **Límites**: puede fallar con ruido, música o voces a la vez, y no distingue quién habla.
+- **Pruebas**: usan los modelos de la app, o los de la carpeta que diga `TRANSMUTA_MODELOS`.

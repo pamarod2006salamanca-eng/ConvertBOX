@@ -1,5 +1,6 @@
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Ai } from "./Ai";
 import { Convert } from "./Convert";
 import { Download } from "./Download";
 import { Edit } from "./Edit";
@@ -13,6 +14,7 @@ const PAGES = [
   { id: "download", label: "Descargar" },
   { id: "pdf", label: "PDF" },
   { id: "edit", label: "Editar" },
+  { id: "ai", label: "IA" },
   { id: "history", label: "Historial" },
   { id: "engines", label: "Motores" },
 ] as const;
@@ -54,6 +56,9 @@ function App() {
         </div>
         <div hidden={page !== "edit"} className="page">
           <Edit active={page === "edit"} enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
+        </div>
+        <div hidden={page !== "ai"} className="page">
+          <Ai active={page === "ai"} enginesVersion={enginesVersion} goToEngines={() => setPage("engines")} />
         </div>
         {page === "history" && <History />}
         {page === "engines" && <Engines onInstalled={() => setEnginesVersion((v) => v + 1)} />}

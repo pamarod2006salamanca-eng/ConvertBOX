@@ -246,3 +246,15 @@ async fn carpeta_sin_permiso_da_un_error_claro() {
     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
     assert!(matches!(e, Error::Io(_)), "{e}");
 }
+
+/// Los DivX y los MPG no dicen cuándo se ve cada fotograma.
+#[tokio::test(flavor = "multi_thread")]
+async fn copiar_fotogramas_b_a_mkv() {
+    let (dir, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    for (name, codec) in [("a.avi", "mpeg4"), ("b.mpg", "mpeg2video")] {
+        let file = dir.path().join(name);
+        tool("ffmpeg", "ffmpeg", &["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=3", "-f", "lavfi", "-i", "sine=d=3", "-c:v", codec, "-bf", "2", s(&file)]);
+        let made = convert(&file, "mkv", out.path(), Options::default()).await.unwrap_or_else(|e| panic!("{name}: {e}")).remove(0);
+        assert_eq!(tool("ffmpeg", "ffprobe", &["-v", "error", "-count_frames", "-select_streams", "v", "-show_entries", "stream=codec_name,nb_read_frames", "-of", "csv=p=0", s(&made)]), format!("{codec},75"));
+    }
+}

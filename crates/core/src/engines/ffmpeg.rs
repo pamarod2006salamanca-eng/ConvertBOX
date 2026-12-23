@@ -52,6 +52,8 @@ impl Engine for Ffmpeg {
 pub async fn run(before: &[String], input: &Path, args: &[String], output: &Path, duration: Option<f64>, ctx: &JobContext) -> Result<()> {
     let mut cmd = runner::command(&locate::require("ffmpeg", "ffmpeg")?);
     cmd.args(["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y"]);
+    // AVI y MPG no dicen cuándo se ve cada fotograma, y sin eso no se copian a MKV.
+    cmd.args(["-fflags", "+genpts"]);
     cmd.args(before).args(["-protocol_whitelist", "file", "-i"]).arg(file_url(input));
     cmd.args(args).arg(file_url(output));
     // Los archivos auxiliares, como los de dos pasadas, quedan junto al resultado.
