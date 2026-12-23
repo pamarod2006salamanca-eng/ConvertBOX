@@ -13,6 +13,9 @@ pub struct SevenZip;
 
 const NAME: &str = "7-Zip";
 
+/// Avisos de 7-Zip cuando el contenido no está bien.
+const DAMAGED: [&str; 5] = ["CRC Failed", "Data Error", "Headers Error", "Unexpected end of", "Cannot open the file as"];
+
 #[async_trait]
 impl Engine for SevenZip {
     fn package(&self) -> Option<&'static str> {
@@ -37,7 +40,12 @@ impl Engine for SevenZip {
         let wrapped = matches!(task.from, "gz" | "xz" | "bz2");
         // El nombre fijo da nombre a lo que hay dentro de un .gz suelto.
         let staged = if wrapped { task.title.to_string() + "." + task.from } else { format!("in.{}", task.from) };
-        output::stage(task.input, task.work_dir, &staged)?;
+        let staged = if task.from == "rar" {
+            stage_rar(task.input, task.work_dir)?
+        } else {
+            output::stage(task.input, task.work_dir, &staged)?;
+            staged
+        };
         extract(&task.work_dir.join(&staged), &content, &ctx.part(0, 2)).await?;
         if wrapped && let Some(tar) = single_child(&content)?.filter(|f| detect::detect(f).is_ok_and(|f| f.id == "tar")) {
             let inner = task.work_dir.join("dentro");
@@ -68,6 +76,39 @@ impl Engine for SevenZip {
 
 fn program() -> Result<PathBuf> {
     locate::require("sevenzip", if cfg!(windows) { "7z" } else { "7zz" })
+}
+
+/// Prepara un RAR junto con sus otras partes, si las tiene: «x.part2.rar»… o,
+/// en los antiguos, «x.r00»… Devuelve el nombre de la primera.
+fn stage_rar(input: &Path, dir: &Path) -> Result<String> {
+    let name = input.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    let base = name.strip_suffix(".rar").unwrap_or(&name);
+    let numbered = base.rsplit_once(".part").filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    let first = match numbered {
+        Some((_, n)) if n.trim_start_matches('0') != "1" => {
+            return Err(Error::Invalid(format!("Este RAR tiene varias partes. Elige la primera: la que acaba en «.part{:0>1$}.rar».", 1, n.len())));
+        }
+        Some((_, n)) => format!("in.part{n}.rar"),
+        None => "in.rar".to_string(),
+    };
+    output::stage(input, dir, &first)?;
+    let folder = input.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(".".as_ref());
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let other = entry.file_name().to_string_lossy().to_lowercase();
+        let Some(rest) = other.strip_prefix(numbered.map_or(base, |(base, _)| base)) else { continue };
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        let sibling = match numbered {
+            Some(_) => rest.strip_prefix(".part").and_then(|r| r.strip_suffix(".rar")).is_some_and(digits),
+            // Después de «.r99» viene «.s00».
+            None => rest.len() == 4 && rest.starts_with('.') && rest.as_bytes()[1].is_ascii_lowercase() && digits(&rest[2..]),
+        };
+        let staged = format!("in{rest}");
+        if sibling && staged != first {
+            output::stage(&entry.path(), dir, &staged)?;
+        }
+    }
+    Ok(first)
 }
 
 /// 7-Zip ya impide escribir fuera de `to`, tanto por rutas como por enlaces.
@@ -105,6 +146,13 @@ async fn run(cmd: tokio::process::Command, ctx: &JobContext) -> Result<()> {
         }
         Error::Engine { detail, .. } if detail.contains("Dangerous link") => {
             Error::engine(NAME, "el archivo intenta escribir fuera de su carpeta y no se ha extraído.")
+        }
+        // Va antes que los daños: 7-Zip también da por dañado lo que falta.
+        Error::Engine { detail, .. } if detail.contains("Missing volume") => {
+            Error::engine(NAME, "falta alguna de las partes del archivo; tienen que estar todas en la misma carpeta.")
+        }
+        Error::Engine { detail, .. } if DAMAGED.iter().any(|d| detail.contains(d)) => {
+            Error::engine(NAME, "el archivo está dañado o incompleto.")
         }
         e => e,
     })

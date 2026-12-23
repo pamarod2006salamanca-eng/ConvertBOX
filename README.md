@@ -18,6 +18,7 @@ npm run tauri dev                    # desarrollo
 npm run tauri build -- --bundles app # app de macOS
 cargo test                           # necesita todos los motores
 cargo test --test descargas -- --ignored                        # descargas reales
+cargo test --test descargas_mas -- --ignored                    # 4K, listas y otras webs
 cargo test --test ia -- --ignored                               # descarga real de un modelo
 cargo run -p transmuta-core --example enlace -- URL             # qué se sabe de un enlace
 ```
@@ -54,13 +55,17 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 - **AVI y MPG a MKV** (`+genpts`): esos formatos no dicen cuándo se ve cada fotograma y, sin calcularlo, la copia falla. Pasa con casi todos los DivX.
 - **FB2** pasa siempre por Calibre, porque Pandoc borra las tablas.
 - **PDF a Word** usa Calibre: deja párrafos editables, pero pierde las tablas. LibreOffice conserva el aspecto con cajas de texto sueltas.
+- **RAR en partes**: se elige la primera (`.part1.rar`, o `.rar` si las demás son `.r00`…) y las otras se buscan en su carpeta.
+- **Menú y selectores en español**: el menú está en `src-tauri/src/menu.rs`; los selectores de macOS siguen a `CFBundleLocalizations`, en `Info.plist`.
+- **Aviso al terminar**: solo sale si la ventana no está delante y Transmuta tiene permiso en Ajustes del Sistema → Notificaciones. Sin permiso, macOS lo guarda en el Centro de notificaciones sin mostrarlo.
 
 ## Descargas
 
 `tools/download.rs` maneja yt-dlp. Solo admite enlaces `http` y `https`, y no usa cuentas, cookies ni la configuración de yt-dlp del equipo. Tampoco salta el DRM.
 
 - **Cuando YouTube falla**, lo normal es que haya cambiado: se actualiza yt-dlp desde la app.
-- **Calidad**: hasta 1080p se prefiere H.264, que se abre en todas partes. Por encima, AV1.
+- **Calidad**: H.264 si lo hay en esa resolución, que se abre en todas partes. Si no, AV1, que QuickTime solo abre desde el M3. Un panorámico «1440p» puede medir 1072 y no tener H.264, así que se mira cada vídeo, también los de una lista.
+- **WebM, Ogg, AVI, WMV y MPEG** (Wikimedia, por ejemplo) se convierten a H.264: no caben en un MP4 o no se abren en el Mac.
 - **Vista previa**: su información se guarda una hora y se reutiliza al descargar, lo que ahorra unos segundos.
 - **Subtítulos automáticos**: hay que pedir también los del autor (`--write-subs`). Si no, yt-dlp borra el archivo `.srt` después de incrustarlo.
 
@@ -72,7 +77,8 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 - **Restricciones del autor**: si un PDF se abre pero no permite cambios, se pide su contraseña de permisos. No se saltan.
 - **Comprimir**: se prueba qpdf (sin pérdida) y Ghostscript, y se guarda el menor. Si no ahorra un 3 %, se avisa y no se crea nada. Los formularios no pasan por Ghostscript, que los estropea.
 - **Umbral de Ghostscript** (`DownsampleThreshold=1.1`): de fábrica solo reduce las fotos que superan 1,5 veces la resolución del nivel. Una foto de 794 KB no bajaba nada; ahora queda en 120 KB.
-- **OCR**: solo se leen las páginas sin texto. El texto se añade invisible encima, y el aspecto de la página no cambia.
+- **OCR**: solo se leen las páginas sin texto. El texto se añade invisible encima, y el aspecto de la página no cambia. Las páginas torcidas o al revés se enderezan solo para leerlas: con 5 grados, Tesseract acertaba el 11 % de las palabras y ahora el 99 %.
+- **Tareas en paralelo** (`mupdf::finish`): al cancelar hay que esperar a que paren todas. Si no, alguna escribe mientras se borra la carpeta temporal y quedan restos.
 - **Firmas digitales**: cualquier cambio las invalida, y la pantalla lo avisa.
 
 ## Edición

@@ -6,12 +6,10 @@ use async_trait::async_trait;
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::{Arc, Mutex},
 };
 use tokio::{process::Command, sync::Semaphore, task::JoinSet};
+use tokio_util::sync::CancellationToken;
 
 pub struct Mupdf;
 
@@ -134,8 +132,9 @@ pub async fn to_images(
     let digits = pages.to_string().len();
     let dir = work_dir.join("paginas");
     fs::create_dir(&dir)?;
-    let (slots, done) = (Arc::new(Semaphore::new(workers.max(1))), Arc::new(AtomicUsize::new(0)));
+    let (slots, done) = (Arc::new(Semaphore::new(workers.max(1))), Arc::new(Mutex::new(0)));
     let mut set = JoinSet::new();
+    let ctx = &JobContext { cancel: ctx.cancel.child_token(), ..ctx.clone() };
     for first in (1..=pages).step_by(CHUNK) {
         let last = (first + CHUNK - 1).min(pages);
         let (slots, done, dir, ctx, options) = (slots.clone(), done.clone(), dir.clone(), ctx.clone(), options.clone());
@@ -157,15 +156,30 @@ pub async fn to_images(
                     fs::remove_file(drawn)?;
                 }
                 ctx.check()?;
-                ctx.progress((done.fetch_add(1, Ordering::Relaxed) + 1) as f32 / pages as f32);
+                // Se avisa con el contador cogido para que el progreso nunca retroceda.
+                let mut done = done.lock().unwrap();
+                *done += 1;
+                ctx.progress(*done as f32 / pages as f32);
             }
             Ok::<_, Error>(())
         });
     }
-    while let Some(result) = set.join_next().await {
-        result.map_err(|e| Error::engine(NAME, e))??;
-    }
+    finish(set, &ctx.cancel).await?;
     Ok(if pages == 1 { dir.join(format!("{title} 1.{to}")) } else { dir })
+}
+
+/// Espera a todas las tareas y devuelve el primer fallo, que detiene a las demás.
+/// Si no se esperase, alguna podría escribir aún en la carpeta temporal mientras
+/// se borra, y quedarían restos.
+pub async fn finish(mut set: JoinSet<Result<()>>, stop: &CancellationToken) -> Result<()> {
+    let mut outcome = Ok(());
+    while let Some(result) = set.join_next().await {
+        if let Err(e) = result.unwrap_or_else(|e| Err(Error::engine(NAME, e))) {
+            stop.cancel();
+            outcome = outcome.and(Err(e));
+        }
+    }
+    outcome
 }
 
 pub async fn to_text(pdf: &Path, work_dir: &Path, ctx: &JobContext) -> Result<PathBuf> {

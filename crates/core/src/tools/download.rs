@@ -19,6 +19,8 @@ const MAX_ENTRIES: usize = 500;
 const AT_ONCE: usize = 3;
 /// Las direcciones internas de los vídeos caducan a las pocas horas.
 const FRESH: Duration = Duration::from_secs(3600);
+/// Contenedores que hay que convertir para que salga un MP4 que se abra.
+const NOT_FOR_MP4: [&str; 7] = ["webm", "ogv", "ogg", "avi", "wmv", "mpg", "mpeg"];
 
 /// Lo que se sabe de un enlace antes de descargar nada.
 #[derive(Debug, Clone, Serialize)]
@@ -122,14 +124,7 @@ impl Downloader {
     /// Mira qué hay en un enlace. Con `whole_list`, la lista de la que forma parte.
     pub async fn preview(&self, link: &str, whole_list: bool, ctx: &JobContext) -> Result<Preview> {
         let url = check_link(link)?;
-        let mut cmd = command()?;
-        cmd.args(["--dump-single-json", "--flat-playlist", "--no-warnings"])
-            .args(["--playlist-items", &format!("1:{}", MAX_ENTRIES + 1)])
-            .arg(if whole_list { "--yes-playlist" } else { "--no-playlist" })
-            .args(["--", &url]);
-        let mut json = String::new();
-        run(cmd, ctx, |line| json += line).await?;
-        let info: Value = serde_json::from_str(&json).map_err(|e| Error::engine(NAME, e))?;
+        let (json, info) = read(&url, whole_list, ctx).await?;
         let preview = describe(&info, &url)?;
         if let Preview::Video { url, .. } = &preview {
             self.remember(url, json);
@@ -156,9 +151,23 @@ impl Downloader {
         fs::create_dir_all(&out_dir)?;
         let work = output::work_dir(&out_dir)?;
 
+        let mut known = self.known.lock().unwrap().get(&url).filter(|(at, _)| at.elapsed() < FRESH).map(|(_, f)| f.clone());
+        let mut codec = None;
+        if request.format == Format::Mp4 && request.item.is_none() {
+            // De los vídeos de una lista aún no se sabe qué códecs hay.
+            let info = match &known {
+                Some(json) => serde_json::from_str(json).map_err(|e| Error::engine(NAME, e))?,
+                None => {
+                    let (json, info) = read(&url, false, ctx).await?;
+                    describe(&info, &url)?;
+                    known = info["entries"].is_null().then_some(json);
+                    info
+                }
+            };
+            codec = codec_for(&info, request.res);
+        }
         let mut cmd = command()?;
-        cmd.args(options(request)).arg("--paths").arg(work.path());
-        let known = self.known.lock().unwrap().get(&url).filter(|(at, _)| at.elapsed() < FRESH).map(|(_, f)| f.clone());
+        cmd.args(options(request, codec)).arg("--paths").arg(work.path());
         match (known, request.item) {
             (Some(json), None) => {
                 let file = work.path().join("info.json");
@@ -224,6 +233,19 @@ fn command() -> Result<Command> {
     Ok(cmd)
 }
 
+/// Pide la información de un enlace, tal cual y ya interpretada.
+async fn read(url: &str, whole_list: bool, ctx: &JobContext) -> Result<(String, Value)> {
+    let mut cmd = command()?;
+    cmd.args(["--dump-single-json", "--flat-playlist", "--no-warnings"])
+        .args(["--playlist-items", &format!("1:{}", MAX_ENTRIES + 1)])
+        .arg(if whole_list { "--yes-playlist" } else { "--no-playlist" })
+        .args(["--", url]);
+    let mut json = String::new();
+    run(cmd, ctx, |line| json += line).await?;
+    let info = serde_json::from_str(&json).map_err(|e| Error::engine(NAME, e))?;
+    Ok((json, info))
+}
+
 async fn run(cmd: Command, ctx: &JobContext, on_line: impl FnMut(&str) + Send) -> Result<()> {
     runner::run(NAME, cmd, ctx, on_line).await.map_err(|e| match e {
         Error::Engine { detail, .. } => Error::Invalid(explain(&detail)),
@@ -231,7 +253,7 @@ async fn run(cmd: Command, ctx: &JobContext, on_line: impl FnMut(&str) + Send) -
     })
 }
 
-fn options(request: &Request) -> Vec<String> {
+fn options(request: &Request, codec: Option<&str>) -> Vec<String> {
     let mut a: Vec<String> = Vec::new();
     let mut add = |items: &[&str]| a.extend(items.iter().map(|s| s.to_string()));
     add(&["--output", "video.%(ext)s", "--no-warnings", "--embed-metadata", "--concurrent-fragments", "4"]);
@@ -242,14 +264,18 @@ fn options(request: &Request) -> Vec<String> {
     };
     match request.format {
         Format::Mp4 => {
-            // Hasta 1080p hay H.264, que se abre en todas partes. Por encima, AV1.
-            let codec = if request.res.is_some_and(|r| r <= 1080) { "h264" } else { "av01" };
+            // Sin saber qué códecs hay: hasta 1080p suele haber H.264. Por encima, AV1.
+            let codec = codec.unwrap_or(if request.res.is_some_and(|r| r <= 1080) { "h264" } else { "av01" });
             let sort = match request.res {
                 Some(res) => format!("res:{res},vcodec:{codec}"),
                 None => format!("res,vcodec:{codec}"),
             };
-            add(&["--format", "bv*+ba[ext=m4a]/bv*+ba/b", "--format-sort", &sort]);
+            add(&["--format", "bv*+ba[ext=m4a]/bv*+ba/b/bv*", "--format-sort", &sort]);
             add(&["--merge-output-format", "mp4", "--remux-video", "mp4"]);
+            // Lo que llega en WebM, Ogg o AVI no cabe en un MP4 o no se abre en el Mac: se pasa a H.264.
+            let convert = NOT_FOR_MP4.map(|ext| format!("{ext}>mp4")).join("/");
+            add(&["--use-postprocessor", &format!("FFmpegVideoConvertor:preferedformat={convert}")]);
+            add(&["--postprocessor-args", "VideoConvertor:-c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -vf pad=ceil(iw/2)*2:ceil(ih/2)*2"]);
             if let Some(subtitle) = &request.subtitle {
                 // Sin la primera, los automáticos se borrarían tras incrustarlos.
                 add(&["--write-subs"]);
@@ -375,34 +401,82 @@ fn size(format: &Value) -> Option<u64> {
     format["filesize"].as_u64().or_else(|| format["filesize_approx"].as_f64().map(|s| s as u64))
 }
 
-/// Una fila por resolución, de mayor a menor, con el tamaño de lo que se bajaría.
-fn qualities(formats: &[Value], audio_size: Option<u64>) -> Vec<VideoQuality> {
+/// Los formatos con imagen, por su lado menor.
+fn by_resolution(formats: &[Value]) -> BTreeMap<u32, Vec<&Value>> {
+    let with_video = |f: &&Value| f["vcodec"] != "none" && f["ext"] != "mhtml";
+    let separate_audio = formats.iter().any(|f| f["vcodec"] == "none" && f["acodec"].as_str().is_some_and(|a| a != "none"));
+    // Sin audio aparte, un formato mudo solo sirve si todos lo son.
+    let skip_mute = !separate_audio && formats.iter().filter(with_video).any(|f| f["acodec"] != "none");
     let mut by_res: BTreeMap<u32, Vec<&Value>> = BTreeMap::new();
-    for format in formats.iter().filter(|f| f["vcodec"] != "none" && f["ext"] != "mhtml") {
+    for format in formats.iter().filter(with_video).filter(|f| !skip_mute || f["acodec"] != "none") {
         let sides = [&format["width"], &format["height"]].into_iter().filter_map(Value::as_u64);
         if let Some(res) = sides.min().filter(|r| *r > 0) {
             by_res.entry(res as u32).or_default().push(format);
         }
     }
-    let codec = |f: &Value| f["vcodec"].as_str().unwrap_or_default().to_string();
     by_res
+}
+
+fn is_codec(format: &Value, names: &[&str]) -> bool {
+    format["vcodec"].as_str().is_some_and(|c| names.iter().any(|n| c.starts_with(n)))
+}
+
+/// H.264 si lo hay, que se abre en todas partes. Si no, AV1.
+fn best_codec(formats: &[&Value]) -> (&'static str, &'static [&'static str]) {
+    const H264: &[&str] = &["avc", "h264"];
+    if formats.iter().any(|f| is_codec(f, H264)) { ("h264", H264) } else { ("av01", &["av01"]) }
+}
+
+/// El códec que conviene pedir en la resolución que se va a descargar.
+fn codec_for(info: &Value, res: Option<u32>) -> Option<&'static str> {
+    let by_res = by_resolution(info["formats"].as_array()?);
+    let (_, formats) = by_res.range(..=res.unwrap_or(u32::MAX)).next_back().or_else(|| by_res.first_key_value())?;
+    Some(best_codec(formats).0)
+}
+
+/// QuickTime solo abre AV1 si el chip lo descodifica: desde el M3.
+#[cfg(target_os = "macos")]
+fn opens_av1() -> bool {
+    #[link(name = "VideoToolbox", kind = "framework")]
+    unsafe extern "C" {
+        fn VTIsHardwareDecodeSupported(codec: u32) -> u8;
+    }
+    // SAFETY: solo consulta el equipo, a partir de un código de cuatro letras.
+    unsafe { VTIsHardwareDecodeSupported(u32::from_be_bytes(*b"av01")) != 0 }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn opens_av1() -> bool {
+    true
+}
+
+/// Una fila por resolución, de mayor a menor, con el tamaño de lo que se bajaría.
+fn qualities(formats: &[Value], audio_size: Option<u64>) -> Vec<VideoQuality> {
+    let opens_av1 = opens_av1();
+    by_resolution(formats)
         .into_iter()
         .rev()
         .map(|(res, formats)| {
-            let preferred: &[&str] = if res <= 1080 { &["avc", "h264"] } else { &["av01"] };
-            let chosen: Vec<_> =
-                formats.iter().filter(|f| preferred.iter().any(|p| codec(f).starts_with(p))).copied().collect();
-            let compatible = !chosen.is_empty()
-                || formats.iter().any(|f| codec(f).is_empty() || ["avc", "h264", "av01"].iter().any(|p| codec(f).starts_with(p)));
+            let (codec, names) = best_codec(&formats);
+            let chosen: Vec<_> = formats.iter().filter(|f| is_codec(f, names)).copied().collect();
+            let compatible = if chosen.is_empty() {
+                // Sin códec declarado suele ser H.264, y lo de WebM, Ogg o AVI se convierte.
+                let converted = |f: &Value| f["acodec"] != "none" && NOT_FOR_MP4.iter().any(|ext| f["ext"] == *ext);
+                formats.iter().any(|f| f["vcodec"].as_str().is_none_or(str::is_empty) || converted(f))
+            } else {
+                codec == "h264" || opens_av1
+            };
             let pool = if chosen.is_empty() { &formats } else { &chosen };
             let size = pool
                 .iter()
                 .filter_map(|f| Some(size(f)? + if f["acodec"] == "none" { audio_size.unwrap_or(0) } else { 0 }))
                 .max();
-            // YouTube llama «1080p» a un vídeo panorámico de 1920 × 800.
+            // YouTube llama «1080p» a un vídeo panorámico de 1920 × 800, pero
+            // también «480p» a uno de 1080 × 608, que se confundiría con el de 480.
             let note = formats.iter().filter_map(|f| f["format_note"].as_str()).find_map(|n| {
                 let digits: String = n.chars().take_while(char::is_ascii_digit).collect();
-                (digits.len() >= 3 && n[digits.len()..].starts_with('p')).then_some(digits)
+                let fits = digits.parse::<u32>().is_ok_and(|d| d * 10 >= res * 9);
+                (fits && digits.len() >= 3 && n[digits.len()..].starts_with('p')).then_some(digits)
             });
             VideoQuality { res, label: format!("{}p", note.unwrap_or_else(|| res.to_string())), size, compatible }
         })
@@ -437,7 +511,7 @@ fn explain(detail: &str) -> String {
         "Este vídeo tiene DRM y no se puede descargar."
     } else if has(&["not a bot"]) {
         "YouTube está limitando las descargas desde tu conexión. Espera un rato y vuelve a intentarlo."
-    } else if has(&["private video", "sign in", "log in", "login", "members-only", "members only", "join this channel", "confirm your age"]) {
+    } else if has(&["private video", "sign in", "log in", "login", "logged-in", "logged in", "members-only", "members only", "join this channel", "confirm your age"]) {
         "Este vídeo solo se ve con una cuenta, y Transmuta no usa las tuyas."
     } else if has(&["unsupported url", "no video formats", "no video could be found"]) {
         "No se ha encontrado ningún vídeo en ese enlace."
@@ -479,11 +553,11 @@ mod tests {
 
     #[test]
     fn hasta_1080_prefiere_lo_que_se_abre_en_todas_partes() {
-        assert!(options(&request(Format::Mp4, Some(1080))).contains(&"res:1080,vcodec:h264".into()));
-        assert!(options(&request(Format::Mp4, Some(2160))).contains(&"res:2160,vcodec:av01".into()));
+        assert!(options(&request(Format::Mp4, Some(1080)), None).contains(&"res:1080,vcodec:h264".into()));
+        assert!(options(&request(Format::Mp4, Some(2160)), None).contains(&"res:2160,vcodec:av01".into()));
         let mut r = request(Format::Mp4, None);
         r.subtitle = Some(SubtitleChoice { code: "es.*".into(), auto: true });
-        let a = options(&r);
+        let a = options(&r, None);
         assert!(a.contains(&"--write-auto-subs".into()) && a.contains(&r"es\.\*".into()));
     }
 
@@ -513,6 +587,33 @@ mod tests {
         let q = qualities(formats.as_array().unwrap(), Some(10));
         let summary: Vec<_> = q.iter().map(|q| (q.res, q.label.as_str(), q.size, q.compatible)).collect();
         assert_eq!(summary, [(1600, "2160p", Some(910), false), (800, "1080p", Some(110), true), (360, "360p", Some(50), true)]);
+    }
+
+    #[test]
+    fn pide_el_codec_que_hay_en_cada_resolucion() {
+        let video = |codec: &str, w: u32, h: u32| json!({"vcodec": codec, "acodec": "none", "ext": "mp4", "width": w, "height": h, "format_note": "480p"});
+        // Panorámico: el de 2560 × 1072 no tiene H.264, aunque no pase de 1080.
+        let info = json!({"formats": [
+            {"vcodec": "none", "acodec": "mp4a.40.2"},
+            video("avc1", 1920, 804), video("av01", 1920, 804), video("vp9", 2560, 1072), video("av01", 2560, 1072)
+        ]});
+        assert_eq!(codec_for(&info, Some(1072)), Some("av01"));
+        assert_eq!(codec_for(&info, Some(1000)), Some("h264"));
+        assert_eq!(codec_for(&info, None), Some("av01"));
+        assert_eq!(codec_for(&json!({"formats": [video("avc1", 1920, 1080), video("av01", 1920, 1080)]}), None), Some("h264"));
+        assert_eq!(codec_for(&json!({}), None), None);
+        assert_eq!(qualities(&[video("av01", 1080, 608), video("avc1", 854, 480)], None).iter().map(|q| q.label.as_str()).collect::<Vec<_>>(), ["608p", "480p"]);
+    }
+
+    #[test]
+    fn sin_audio_aparte_no_ofrece_los_mudos() {
+        let formats = json!([
+            {"ext": "mov", "vcodec": "mp4v", "acodec": "none", "width": 640, "height": 360},
+            {"ext": "webm", "vcodec": "vp9", "acodec": "opus", "width": 854, "height": 480},
+            {"ext": "webm", "width": 1280, "height": 720}
+        ]);
+        let q: Vec<_> = qualities(formats.as_array().unwrap(), None).iter().map(|q| (q.res, q.compatible)).collect();
+        assert_eq!(q, [(720, true), (480, true)]);
     }
 
     #[test]
@@ -547,6 +648,7 @@ mod tests {
             ("ERROR: [youtube] a: Requested format is not available", "Actualiza"),
             ("ERROR: unable to download video data: HTTP Error 403: Forbidden", "Actualiza"),
             ("ERROR: [youtube] a: This video is unavailable", "disponible"),
+            ("ERROR: [vimeo] 1: The web client only works when logged-in. Use --cookies", "cuenta"),
             ("ERROR: otra cosa", "otra cosa"),
         ] {
             assert!(explain(raw).contains(expected), "{raw} → {}", explain(raw));

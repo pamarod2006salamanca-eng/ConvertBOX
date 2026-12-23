@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod history;
+#[cfg(target_os = "macos")]
+mod menu;
 
 use base64::{Engine as _, prelude::BASE64_STANDARD as BASE64};
 use history::{Entry, History};
@@ -362,7 +364,10 @@ fn notify_if_away(app: &AppHandle) {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::build);
+    builder
         .manage(Opened::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())

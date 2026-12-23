@@ -17,10 +17,7 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::{Arc, Mutex},
 };
 use tokio::{process::Command, task::JoinSet};
 
@@ -30,6 +27,21 @@ const OCR_DPI: f32 = 300.0;
 const OCR_MAX_SIDE: f32 = 10_000.0;
 /// Con menos letras que estas, una página es un escaneo con un sello o un número.
 const ENOUGH_TEXT: usize = 20;
+/// Por debajo de esta seguridad media, puede que la página esté al revés.
+const SURE: f32 = 75.0;
+/// Tesseract lee bien hasta unos 2 grados; a partir de 3 pierde casi todo.
+const MIN_SKEW: f32 = 1.0;
+/// Gira la capa de texto `o.pdf` alrededor de su centro y le da el tamaño de la página.
+const TURN_LAYER: &str = r#"
+var file = scriptArgs[0], turn = scriptArgs[1] * Math.PI / 180, width = +scriptArgs[2], height = +scriptArgs[3];
+var doc = new PDFDocument(file), page = doc.findPage(0), box = page.get("MediaBox");
+var cos = Math.cos(turn), sin = Math.sin(turn), x = box.get(2) / 2, y = box.get(3) / 2;
+var matrix = [cos, sin, -sin, cos, width / 2 - x * cos + y * sin, height / 2 - x * sin - y * cos];
+matrix = matrix.map(function (n) { return n.toFixed(6) }).join(" ");
+page.put("Contents", doc.addStream("q " + matrix + " cm\n" + page.get("Contents").readStream().asString() + "\nQ\n"));
+page.put("MediaBox", [0, 0, width, height]);
+doc.save("turned-" + file);
+"#;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Source {
@@ -146,13 +158,26 @@ pub async fn info(source: &Source, ctx: &JobContext) -> Result<Info> {
 pub async fn thumbnails(source: &Source, first: usize, count: usize, side: u32, ctx: &JobContext) -> Result<Vec<Vec<u8>>> {
     let dir = tempfile::Builder::new().prefix("transmuta-pdf-").tempdir()?;
     let info = read_info(source, dir.path(), ctx).await?;
-    let pdf = plain(source, &info, dir.path(), ctx).await?;
     let last = (first + count - 1).min(info.pages);
+    let (mut pdf, mut from) = (dir.path().join("plain.pdf"), first);
+    if info.encrypted && info.access != Access::Locked {
+        // Solo estas páginas: descifrar el documento entero en cada tanda es muy lento.
+        let mut cmd = qpdf_command(dir.path())?;
+        cmd.args(password_arg(source, dir.path())?).arg("--decrypt").arg(&source.path);
+        cmd.args(["--pages", ".", &format!("{first}-{last}"), "--", "plain.pdf"]);
+        let result = runner::run(QPDF, cmd, ctx, |_| {}).await;
+        let _ = fs::remove_file(dir.path().join("clave"));
+        result.map_err(explain)?;
+        from = 1;
+    } else {
+        pdf = plain(source, &info, dir.path(), ctx).await?;
+    }
     let mut cmd = mutool(dir.path())?;
     cmd.args(["draw", "-q", "-w", &side.to_string(), "-h", &side.to_string(), "-o", "m%d.png"]);
-    cmd.arg(pdf).arg(format!("{first}-{last}"));
+    let to = from + last - first;
+    cmd.arg(pdf).arg(format!("{from}-{to}"));
     runner::run("MuPDF", cmd, ctx, |_| {}).await?;
-    (first..=last).map(|n| Ok(fs::read(dir.path().join(format!("m{n}.png")))?)).collect()
+    (from..=to).map(|n| Ok(fs::read(dir.path().join(format!("m{n}.png")))?)).collect()
 }
 
 /// Ejecuta una herramienta y deja el resultado en `out_dir`.
@@ -187,7 +212,8 @@ pub async fn run(converter: &Arc<Converter>, request: &Request, out_dir: &Path, 
         Action::Unlock => done(&pdf, "pdf"),
         Action::Organize { pages } => {
             let _permit = converter.permit(1, ctx).await?;
-            qpdf(dir, organize(pages, info.pages)?, None, ctx).await?;
+            // Con miles de páginas, la lista no cabría en la línea de órdenes.
+            qpdf(dir, vec!["@args".into()], Some(&organize(pages, info.pages)?.join("\n")), ctx).await?;
             done(&out, "pdf")
         }
         Action::Split { by } => {
@@ -533,37 +559,26 @@ async fn ocr(converter: &Arc<Converter>, pdf: &Path, languages: &str, dir: &Path
         return Err(Error::Invalid("Este PDF ya tiene texto que se puede seleccionar y buscar.".into()));
     }
 
-    let done = Arc::new(AtomicUsize::new(0));
+    fs::write(dir.join("turn.js"), TURN_LAYER)?;
+    let done = Arc::new(Mutex::new(0));
     let mut set = JoinSet::new();
+    let tasks = JobContext { cancel: ctx.cancel.child_token(), ..ctx.clone() };
     for &page in &scanned {
         // El texto tiene que medir lo mismo que la página para caer en su sitio.
-        let dpi = OCR_DPI.min(OCR_MAX_SIDE * 72.0 / sides[page - 1].max(1.0)).max(36.0).floor().to_string();
-        let (converter, done, ctx, total) = (converter.clone(), done.clone(), ctx.clone(), scanned.len());
-        let (dir, pdf, tesseract, languages) = (dir.to_path_buf(), pdf.to_path_buf(), tesseract.clone(), languages.to_string());
+        let dpi = OCR_DPI.min(OCR_MAX_SIDE * 72.0 / sides[page - 1].max(1.0)).max(36.0).floor();
+        let (converter, done, ctx, total) = (converter.clone(), done.clone(), tasks.clone(), scanned.len());
+        let scan = Scan { page, dpi, dir: dir.into(), pdf: pdf.into(), tesseract: tesseract.clone(), languages: languages.into() };
         set.spawn(async move {
             let _permit = converter.permit(1, &ctx).await?;
-            let image = format!("o{page}.png");
-            let mut cmd = mutool(&dir)?;
-            // qpdf coloca la capa según TrimBox: hay que mirar esa misma zona.
-            cmd.args(["draw", "-q", "-r", &dpi, "-c", "gray", "-b", "TrimBox", "-o", &image]).arg(&pdf).arg(page.to_string());
-            runner::run("MuPDF", cmd, &ctx, |_| {}).await?;
-            let mut cmd = runner::command(&tesseract);
-            cmd.current_dir(&dir).args([&image, &format!("o{page}"), "-l", &languages, "--dpi", &dpi]);
-            cmd.args(["-c", "textonly_pdf=1", "pdf"]).env("OMP_THREAD_LIMIT", "1");
-            runner::run("Tesseract", cmd, &ctx, |_| {}).await.map_err(|e| match e {
-                Error::Engine { detail, .. } if detail.contains("loading language") => {
-                    Error::Invalid("A Tesseract le falta ese idioma. Vuelve a instalarlo desde la pantalla Motores.".into())
-                }
-                e => e,
-            })?;
-            fs::remove_file(dir.join(image))?;
-            ctx.progress(0.95 * (done.fetch_add(1, Ordering::Relaxed) + 1) as f32 / total as f32);
+            scan.recognize(&ctx).await?;
+            // Se avisa con el contador cogido para que el progreso nunca retroceda.
+            let mut done = done.lock().unwrap();
+            *done += 1;
+            ctx.progress(0.95 * *done as f32 / total as f32);
             Ok::<_, Error>(())
         });
     }
-    while let Some(result) = set.join_next().await {
-        result.map_err(|e| Error::engine("Tesseract", e))??;
-    }
+    mupdf::finish(set, &tasks.cancel).await?;
 
     let layers: String = scanned.iter().map(|n| format!("o{n}.pdf\n")).collect();
     qpdf(dir, vec!["@args".into()], Some(&format!("--empty\n--pages\n{layers}--\ncapas.pdf\n")), ctx).await?;
@@ -571,6 +586,166 @@ async fn ocr(converter: &Arc<Converter>, pdf: &Path, languages: &str, dir: &Path
     let overlay = format!("plain.pdf\n--overlay\ncapas.pdf\n--to={to}\n--\nout.pdf\n");
     qpdf(dir, vec!["@args".into()], Some(&overlay), ctx).await?;
     Ok(dir.join("out.pdf"))
+}
+
+/// Una página que hay que reconocer.
+struct Scan {
+    page: usize,
+    dpi: f32,
+    dir: PathBuf,
+    pdf: PathBuf,
+    tesseract: PathBuf,
+    languages: String,
+}
+
+impl Scan {
+    /// Deja en `o{page}.pdf` la capa de texto. Endereza lo torcido solo para
+    /// leerlo, y después devuelve el texto a su inclinación.
+    async fn recognize(&self, ctx: &JobContext) -> Result<()> {
+        let layer = format!("o{}", self.page);
+        let image = format!("{layer}.png");
+        self.draw(0.0, &image, ctx).await?;
+        let file = self.dir.join(&image);
+        let Look { width, height, skew, sideways } =
+            tokio::task::spawn_blocking(move || look(&file)).await.map_err(|e| Error::engine("Tesseract", e))??;
+        if skew != 0.0 {
+            self.draw(skew, &image, ctx).await?;
+        }
+        let read = self.read(&image, &layer, ctx).await?;
+        let mut turn = skew;
+        if sideways || read.sureness() < SURE {
+            let quarter = self.quarter(&image, ctx).await?;
+            if quarter != 0.0 {
+                let other = format!("v{}", self.page);
+                self.draw(skew + quarter, &image, ctx).await?;
+                if self.read(&image, &other, ctx).await?.sure > read.sure {
+                    fs::rename(self.dir.join(format!("{other}.pdf")), self.dir.join(format!("{layer}.pdf")))?;
+                    turn += quarter;
+                }
+            }
+        }
+        fs::remove_file(self.dir.join(image))?;
+        if turn != 0.0 {
+            let mut cmd = mutool(&self.dir)?;
+            let points = |pixels: u32| (pixels as f32 * 72.0 / self.dpi).to_string();
+            cmd.args(["run", "turn.js", &format!("{layer}.pdf"), &turn.to_string(), &points(width), &points(height)]);
+            runner::run("MuPDF", cmd, ctx, |_| {}).await?;
+            fs::rename(self.dir.join(format!("turned-{layer}.pdf")), self.dir.join(format!("{layer}.pdf")))?;
+        }
+        Ok(())
+    }
+
+    async fn draw(&self, turn: f32, image: &str, ctx: &JobContext) -> Result<()> {
+        let mut cmd = mutool(&self.dir)?;
+        // qpdf coloca la capa según TrimBox: hay que mirar esa misma zona.
+        cmd.args(["draw", "-q", "-r", &self.dpi.to_string(), "-R", &turn.to_string(), "-c", "gray", "-b", "TrimBox", "-o", image]);
+        runner::run("MuPDF", { cmd.arg(&self.pdf).arg(self.page.to_string()); cmd }, ctx, |_| {}).await
+    }
+
+    async fn read(&self, image: &str, layer: &str, ctx: &JobContext) -> Result<Read> {
+        let mut cmd = runner::command(&self.tesseract);
+        cmd.current_dir(&self.dir).args([image, layer, "-l", &self.languages, "--dpi", &self.dpi.to_string()]);
+        cmd.args(["-c", "textonly_pdf=1", "pdf", "tsv"]).env("OMP_THREAD_LIMIT", "1");
+        runner::run("Tesseract", cmd, ctx, |_| {}).await.map_err(|e| match e {
+            Error::Engine { detail, .. } if detail.contains("loading language") => {
+                Error::Invalid("A Tesseract le falta ese idioma. Vuelve a instalarlo desde la pantalla Motores.".into())
+            }
+            e => e,
+        })?;
+        Ok(Read::parse(&String::from_utf8_lossy(&fs::read(self.dir.join(format!("{layer}.tsv")))?)))
+    }
+
+    /// Cuartos de vuelta que faltan para que el texto quede derecho, en grados.
+    async fn quarter(&self, image: &str, ctx: &JobContext) -> Result<f32> {
+        let mut cmd = runner::command(&self.tesseract);
+        cmd.current_dir(&self.dir).args([image, "-", "--psm", "0", "--dpi", &self.dpi.to_string()]).env("OMP_THREAD_LIMIT", "1");
+        let mut turn = 0.0;
+        let result = runner::run("Tesseract", cmd, ctx, |line| {
+            if let Some(n) = line.strip_prefix("Rotate:").and_then(|n| n.trim().parse().ok()) {
+                turn = n;
+            }
+        });
+        match result.await {
+            // Falla cuando hay muy pocas letras para saberlo.
+            Err(Error::Engine { .. }) => Ok(0.0),
+            other => other.map(|()| turn),
+        }
+    }
+}
+
+/// Lo que leyó Tesseract: cuántas letras y con qué seguridad.
+#[derive(Default)]
+struct Read {
+    letters: f32,
+    total: f32,
+    /// Solo cuenta las palabras claras, para comparar dos lecturas.
+    sure: f32,
+}
+
+impl Read {
+    fn parse(tsv: &str) -> Self {
+        let mut read = Self::default();
+        for line in tsv.lines().skip(1) {
+            let cells: Vec<_> = line.split('\t').collect();
+            let (Some(Ok(sureness)), Some(word)) = (cells.get(10).map(|c| c.parse::<f32>()), cells.get(11)) else { continue };
+            let letters = word.chars().filter(|c| c.is_alphanumeric()).count() as f32;
+            if sureness >= 0.0 {
+                read.letters += letters;
+                read.total += letters * sureness;
+                read.sure += if sureness >= 60.0 { letters * sureness } else { 0.0 };
+            }
+        }
+        read
+    }
+
+    fn sureness(&self) -> f32 {
+        self.total / self.letters.max(1.0)
+    }
+}
+
+struct Look {
+    width: u32,
+    height: u32,
+    /// Giro a la derecha que endereza las líneas, o 0 si ya están bien.
+    skew: f32,
+    /// Las líneas van de arriba abajo.
+    sideways: bool,
+}
+
+/// Mide la inclinación: con el ángulo bueno, la tinta se junta en renglones y
+/// deja vacíos los huecos entre ellos.
+fn look(file: &Path) -> Result<Look> {
+    const TILE: usize = 32;
+    let image = image::open(file).map_err(|e| Error::engine("MuPDF", e))?.into_luma8();
+    let (width, height) = image.dimensions();
+    let small = image::imageops::thumbnail(&image, (width * 1000 / width.max(height)).max(1), (height * 1000 / width.max(height)).max(1));
+    let (w, h) = (small.width() as usize, small.height() as usize);
+    // Tinta es lo más oscuro que su entorno: así no estorban las sombras.
+    let mut ink = Vec::new();
+    for (top, left) in (0..h).step_by(TILE).flat_map(|y| (0..w).step_by(TILE).map(move |x| (y, x))) {
+        let tile = || (top..(top + TILE).min(h)).flat_map(|y| (left..(left + TILE).min(w)).map(move |x| (x, y)));
+        let value = |(x, y): (usize, usize)| small.as_raw()[y * w + x] as usize;
+        let mean = tile().map(value).sum::<usize>() / tile().count();
+        ink.extend(tile().filter(|p| value(*p) + 30 < mean).map(|(x, y)| (x as f32 - w as f32 / 2.0, y as f32 - h as f32 / 2.0)));
+    }
+    let score = |angle: f32, sideways: bool| {
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let mut rows = vec![0f32; 1500];
+        for (x, y) in &ink {
+            let row = if sideways { x * cos - y * sin } else { x * sin + y * cos };
+            rows[(row + 750.0) as usize] += 1.0;
+        }
+        rows.iter().map(|n| n * n).sum::<f32>()
+    };
+    let best = |from: f32, steps: usize, step: f32, sideways: bool| {
+        (0..=steps).map(|i| from + i as f32 * step).map(|a| (score(a, sideways), a)).max_by(|a, b| a.0.total_cmp(&b.0)).expect("hay varios")
+    };
+    let (across, down) = (best(-15.0, 60, 0.5, false), best(-15.0, 60, 0.5, true));
+    let sideways = down.0 > across.0;
+    let (top, angle) = best(if sideways { down.1 } else { across.1 } - 0.5, 10, 0.1, sideways);
+    // Una foto sin renglones da casi lo mismo en cualquier ángulo.
+    let skew = if angle.abs() >= MIN_SKEW && top > 1.2 * score(0.0, sideways) { angle } else { 0.0 };
+    Ok(Look { width, height, skew, sideways })
 }
 
 #[cfg(test)]

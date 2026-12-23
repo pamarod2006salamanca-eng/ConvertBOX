@@ -253,4 +253,4 @@ export function parseStamp(text: string): number | null {
 }
 
 export const seconds = (s: number) =>
-  s < 60 ? `${s.toLocaleString("es", { maximumFractionDigits: 1 })} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+  s < 0.05 ? "< 0,1 s" : s < 60 ? `${s.toLocaleString("es", { maximumFractionDigits: 1 })} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;

@@ -61,7 +61,7 @@ pub async fn size(input: &Path, from: &str, dir: &Path, ctx: &JobContext) -> Res
     })
     .await;
     std::fs::remove_file(dir.join(&name))?;
-    result?;
+    result.map_err(|e| explain(e, from))?;
     size.ok_or_else(|| Error::engine(NAME, "no se pudo medir la imagen"))
 }
 
@@ -75,7 +75,7 @@ pub async fn run(input: &Path, from: &str, to: &str, dir: &Path, options: &Optio
     cmd.current_dir(dir).args(args(from, to, &staged, options, edit));
     let result = runner::run(NAME, cmd, ctx, |_| {}).await;
     std::fs::remove_file(dir.join(&staged))?;
-    result?;
+    result.map_err(|e| explain(e, from))?;
 
     // Un archivo con varias páginas sale como out-0, out-1…
     let mut files: Vec<PathBuf> =
@@ -85,6 +85,19 @@ pub async fn run(input: &Path, from: &str, to: &str, dir: &Path, options: &Optio
     }
     files.sort_by_key(|p| (p.as_os_str().len(), p.clone()));
     Ok(files)
+}
+
+/// Los fallos habituales al leer un RAW, en claro.
+fn explain(e: Error, from: &str) -> Error {
+    match e {
+        Error::Engine { detail, .. } if from == "raw" && detail.contains("not RAW file") => {
+            Error::engine(NAME, "no es una foto RAW o es de una cámara que no se admite.")
+        }
+        Error::Engine { detail, .. } if from == "raw" && detail.contains("Input/output error") => {
+            Error::engine(NAME, "la foto está dañada o incompleta.")
+        }
+        e => e,
+    }
 }
 
 /// Los SVG no tienen píxeles: se dibujan al doble de su tamaño.

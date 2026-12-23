@@ -5,6 +5,8 @@ import { JobRow } from "./JobRow";
 interface Row {
   id: number;
   request: DownloadRequest;
+  /** La calidad con el nombre que se eligió: «1440p» puede medir 1072. */
+  quality: string | null;
 }
 
 const AUDIO: [DownloadFormat, string][] = [["m4a", "M4A"], ["mp3", "MP3"], ["opus", "Opus"]];
@@ -49,7 +51,10 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
       if (mine !== search.current) return;
       setPreview(found);
       setSubtitle("");
-      if (found.kind === "list") setChosen(new Set(found.entries.keys()));
+      if (found.kind === "list") {
+        setChosen(new Set(found.entries.keys()));
+        setRes((old) => (LIMITS.some(([r]) => r === old) ? old : 1080));
+      }
       // La mejor calidad que se abre en cualquier sitio.
       else setRes((found.qualities.find((q) => q.compatible && q.res <= 1080) ?? found.qualities[0])?.res ?? null);
       if (found.kind === "video" && !found.qualities.length) setKind("audio");
@@ -71,11 +76,11 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
     setUpdating(false);
   }
 
-  async function start(requests: DownloadRequest[]) {
+  async function start(requests: DownloadRequest[], quality: string | null) {
     setError(null);
     try {
       const ids = await api.downloadLinks(requests, outDir);
-      setRows((old) => [...requests.map((request, n) => ({ id: ids[n], request })), ...old]);
+      setRows((old) => [...requests.map((request, n) => ({ id: ids[n], request, quality })), ...old]);
       return true;
     } catch (e) {
       setError(String(e));
@@ -96,14 +101,15 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
             const order = String(n + 1).padStart(String(preview.entries.length).length, "0");
             return chosen.has(n) ? [{ ...common, url: e.url, title: `${order} ${e.title}`, item: e.item, folder: preview.title }] : [];
           });
-    if (await start(requests)) {
+    const limit = LIMITS.find(([r]) => r === res)?.[1].toLowerCase();
+    if (await start(requests, kind === "audio" ? null : (preview.kind === "list" ? limit : quality?.label) ?? null)) {
       setPreview(null);
       setLink("");
     }
   }
 
   async function retry(row: Row) {
-    if (await start([row.request])) setRows((old) => old.filter((r) => r.id !== row.id));
+    if (await start([row.request], row.quality)) setRows((old) => old.filter((r) => r.id !== row.id));
   }
 
   const jobOf = (row: Row): Job => jobs[row.id] ?? { state: "running", progress: 0 };
@@ -285,13 +291,12 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
           const job = jobOf(row);
           const { request } = row;
           const file = job.state === "done" ? job.outputs[0] : undefined;
-          const limit = request.res ? `, ${request.folder ? "hasta " : ""}${request.res}p` : "";
           return (
             <JobRow
               key={row.id}
               title={request.title}
               tip={request.url}
-              detail={request.format === "mp4" ? `MP4${limit}` : request.format.toUpperCase()}
+              detail={request.format === "mp4" ? ["MP4", row.quality].filter(Boolean).join(", ") : request.format.toUpperCase()}
               job={job}
               onCancel={() => void api.cancel(row.id)}
               onRetry={() => void retry(row)}

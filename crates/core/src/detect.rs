@@ -83,6 +83,23 @@ fn inside_zip(file: File) -> Option<&'static str> {
         .map_or(Some("zip"), |(_, id)| Some(id))
 }
 
+/// Un DNG es un TIFF con la etiqueta DNGVersion en su primer directorio.
+fn is_dng(head: &[u8]) -> bool {
+    let little = head.starts_with(b"II*\0");
+    if !little && !head.starts_with(b"MM\0*") {
+        return false;
+    }
+    let number = |at: usize, len: usize| {
+        let bytes = head.get(at..at.checked_add(len)?)?;
+        let join = |n: usize, b: &u8| n << 8 | *b as usize;
+        Some(if little { bytes.iter().rev().fold(0, join) } else { bytes.iter().fold(0, join) })
+    };
+    let Some((start, count)) = number(4, 4).and_then(|at| Some((at + 2, number(at, 2)?))) else {
+        return false;
+    };
+    (0..count).map_while(|i| number(start + i * 12, 2)).any(|tag| tag == 0xC612)
+}
+
 fn sniff(head: &[u8]) -> Option<&'static str> {
     if head.len() >= 12 && &head[4..8] == b"ftyp" {
         return Some(match &head[8..12] {
@@ -108,6 +125,9 @@ fn sniff(head: &[u8]) -> Option<&'static str> {
     }
     if head.len() >= 12 && head.starts_with(b"FORM") && (&head[8..12] == b"AIFF" || &head[8..12] == b"AIFC") {
         return Some("aiff");
+    }
+    if is_dng(head) {
+        return Some("raw");
     }
     if head.starts_with(&[0x0B, 0x77]) {
         return Some("ac3");
