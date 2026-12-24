@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, basename, bytes, clock, on, type DownloadFormat, type DownloadRequest, type Job, type Preview } from "./api";
+import { api, basename, bytes, clock, on, parseStamp, type DownloadFormat, type DownloadRequest, type Job, type Preview } from "./api";
 import { Batch, useBatch } from "./Batch";
 import { Choice } from "./Choice";
 import { JobRow } from "./JobRow";
@@ -14,10 +14,11 @@ interface Row {
   outDir: string | null;
 }
 
-export function Download({ enginesVersion, goToEngines, onConvert }: {
+export function Download({ pasted, enginesVersion, goToEngines }: {
+  /** Enlace pegado en cualquier parte de la app. */
+  pasted: { link: string } | null;
   enginesVersion: number;
   goToEngines: () => void;
-  onConvert: (paths: string[]) => void;
 }) {
   const [mode, setMode] = useState<"one" | "many">("one");
   const [link, setLink] = useState("");
@@ -32,6 +33,10 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
   const [audio, setAudio] = useState<DownloadFormat>("m4a");
   const [res, setRes] = useState<number | null>(1080);
   const [subtitle, setSubtitle] = useState("");
+  // «Solo un trozo»: los tiempos, tal y como se escriben.
+  const [partial, setPartial] = useState(false);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [chosen, setChosen] = useState<Set<number>>(new Set());
   const [outDir, setOutDir] = useSetting("downloadsDir");
   // Solo cuenta la última búsqueda, aunque una anterior responda después.
@@ -54,6 +59,11 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
       if (mine !== search.current) return;
       setPreview(found);
       setSubtitle("");
+      setPartial(false);
+      if (found.kind === "video") {
+        setFrom("0:00");
+        setTo(clock(found.duration ?? 0));
+      }
       if (found.kind === "list") {
         setChosen(new Set(found.entries.keys()));
         setRes((old) => (LIMITS.some(([r]) => r === old) ? old : 1080));
@@ -66,6 +76,13 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
     }
     if (mine === search.current) setLoading(false);
   }
+
+  useEffect(() => {
+    if (!pasted) return;
+    setMode("one");
+    setLink(pasted.link);
+    void look(pasted.link);
+  }, [pasted]);
 
   async function update() {
     setUpdating(true);
@@ -92,13 +109,13 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
   }
 
   async function download() {
-    if (!preview) return;
+    if (!preview || wrong) return;
     const format = kind === "video" ? "mp4" : audio;
-    const track = preview.kind === "video" && kind === "video" ? preview.subtitles.find((s) => s.code === subtitle) : undefined;
+    const track = preview.kind === "video" && kind === "video" && !section ? preview.subtitles.find((s) => s.code === subtitle) : undefined;
     const common = { format, res: kind === "video" ? res : null, subtitle: track ? { code: track.code, auto: track.auto } : null } as const;
     const requests: DownloadRequest[] =
       preview.kind === "video"
-        ? [{ ...common, url: preview.url, title: preview.title, item: null, folder: null }]
+        ? [{ ...common, url: preview.url, title: preview.title, item: null, folder: null, section }]
         : listRequests(preview, common, chosen);
     if (await start(requests, kind === "audio" ? null : (preview.kind === "list" ? limitName(res) : quality?.label) ?? null)) {
       setPreview(null);
@@ -114,6 +131,19 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
   const busy = rows.filter((r) => jobOf(r).state === "running");
   const count = preview?.kind === "list" ? chosen.size : 1;
   const quality = preview?.kind === "video" ? preview.qualities.find((q) => q.res === res) : undefined;
+  const duration = preview?.kind === "video" ? preview.duration : null;
+  const [since, until] = [parseStamp(from), parseStamp(to)];
+  // El reloj no enseña decimales: el último segundo se da por bueno.
+  const section = partial && duration && since !== null && until !== null ? { start: since, end: Math.min(until, duration) } : null;
+  const wrong = !partial || !duration
+    ? null
+    : !section
+      ? "Escribe los tiempos como 1:05 o 65."
+      : until! >= duration + 1
+        ? `El vídeo dura ${clock(duration)}.`
+        : section.end - section.start < 0.5
+          ? "«Hasta» tiene que ir después de «Desde»."
+          : null;
   const outdated = error?.includes("Actualiza yt-dlp") || rows.some((r) => ((j) => j.state === "failed" && j.error.includes("Actualiza yt-dlp"))(jobOf(r)));
 
   const folder = (
@@ -292,7 +322,7 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
                 </select>
               </label>
             )}
-            {kind === "video" && preview.kind === "video" && preview.subtitles.length > 0 && (
+            {kind === "video" && !partial && preview.kind === "video" && preview.subtitles.length > 0 && (
               <label>
                 Subtítulos
                 <select value={subtitle} onChange={(e) => setSubtitle(e.target.value)}>
@@ -303,10 +333,28 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
                 </select>
               </label>
             )}
-            <button className="primary" disabled={!count} onClick={download}>
+            {duration ? (
+              <div className="section">
+                <label>
+                  <input type="checkbox" checked={partial} onChange={(e) => setPartial(e.target.checked)} />
+                  Solo un trozo
+                </label>
+                {partial && ([["Desde", from, setFrom], ["Hasta", to, setTo]] as const).map(([label, value, set]) => (
+                  <label key={label}>
+                    {label}
+                    <input type="text" spellCheck={false} value={value} onChange={(e) => set(e.target.value)} />
+                  </label>
+                ))}
+              </div>
+            ) : null}
+            <button className="primary" disabled={!count || !!wrong} onClick={download}>
               {preview.kind === "list" ? `Descargar ${count}` : "Descargar"}
             </button>
           </div>
+          {wrong && <p className="hint" role="status">{wrong}</p>}
+          {partial && !wrong && kind === "video" && preview.kind === "video" && preview.subtitles.length > 0 && (
+            <p className="hint">Un trozo se descarga sin subtítulos.</p>
+          )}
           {kind === "video" && quality && !quality.compatible && (
             <p className="hint">En esta calidad, el vídeo puede no abrirse con QuickTime. Con VLC o IINA, sí.</p>
           )}
@@ -317,21 +365,22 @@ export function Download({ enginesVersion, goToEngines, onConvert }: {
         {rows.map((row) => {
           const job = jobOf(row);
           const { request } = row;
-          const file = job.state === "done" ? job.outputs[0] : undefined;
           return (
             <JobRow
               key={row.id}
               title={request.title}
               tip={request.url}
-              detail={request.format === "mp4" ? ["MP4", row.quality].filter(Boolean).join(", ") : request.format.toUpperCase()}
+              detail={[
+                request.format.toUpperCase(),
+                request.format === "mp4" && row.quality,
+                request.section && `de ${clock(request.section.start)} a ${clock(request.section.end)}`,
+              ].filter(Boolean).join(", ")}
               job={job}
               onCancel={() => void api.cancel(row.id)}
               onRetry={() => void retry(row)}
               onRemove={() => setRows((old) => old.filter((r) => r.id !== row.id))}
               onError={setError}
-            >
-              {file && <button className="link" onClick={() => onConvert([file])}>Convertir</button>}
-            </JobRow>
+            />
           );
         })}
       </ul>

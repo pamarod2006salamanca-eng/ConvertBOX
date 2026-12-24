@@ -76,7 +76,19 @@ pub async fn edit(path: &Path, format: &'static Format, kind: Category, e: &Edit
     let audio_filter = if level { Some(leveling(path, &p, span, &ctx.part(0, 5)).await?) } else { None };
     let rest = ctx.clone();
     let ctx = if level { &JobContext::new(ctx.cancel.clone(), move |v| rest.progress(0.2 + v * 0.8)) } else { ctx };
-    let changes = Changes { filters: filters(e), audio_filter, mute: e.sound == Sound::Mute, ..Default::default() };
+    let audio_filter = match (audio_filter, tempo(e.speed)) {
+        (Some(level), Some(tempo)) => Some(format!("{level},{tempo}")),
+        (level, tempo) => level.or(tempo),
+    };
+    let mut filters = filters(e);
+    if e.speed != 1.0 {
+        filters.push(format!("setpts=PTS/{}", e.speed));
+        // Al acelerar sobran fotogramas: se dejan los que tenía por segundo.
+        if let Some(fps) = p.video().and_then(Stream::fps).filter(|_| e.speed > 1.0 && e.gif.is_none()) {
+            filters.push(format!("fps={fps:.5}"));
+        }
+    }
+    let changes = Changes { filters, audio_filter, mute: e.sound == Sound::Mute, ..Default::default() };
     let job = Job { path, p: &p, e, span, dir, ctx };
     match (kind, e.max_bytes) {
         (Category::Audio, Some(limit)) => job.small_audio(format.id, limit, changes).await,
@@ -84,6 +96,17 @@ pub async fn edit(path: &Path, format: &'static Format, kind: Category, e: &Edit
         (_, _) if e.gif.is_some() => job.gif(changes).await,
         (_, Some(limit)) => job.small_video(limit, changes).await,
         _ => job.video(format, changes).await,
+    }
+}
+
+/// Cambia el ritmo sin cambiar el tono. De más del doble en un solo paso, se
+/// saltaría trozos de sonido.
+fn tempo(speed: f64) -> Option<String> {
+    match speed {
+        1.0 => None,
+        s if s > 2.0 => Some(format!("atempo=2,atempo={}", s / 2.0)),
+        s if s < 0.5 => Some(format!("atempo=0.5,atempo={}", s / 0.5)),
+        s => Some(format!("atempo={s}")),
     }
 }
 
@@ -119,7 +142,17 @@ impl Job<'_> {
     }
 
     fn metadata(&self) -> Vec<String> {
-        if self.e.clean { strings(["-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact"]) } else { vec![] }
+        let mut a = if self.e.clean { strings(["-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact"]) } else { vec![] };
+        if self.e.speed != 1.0 {
+            // Los subtítulos y los capítulos seguirían a la velocidad de antes.
+            a.extend(strings(["-sn", "-map_chapters", "-1"]));
+        }
+        a
+    }
+
+    /// Lo que durará el resultado.
+    fn seconds(&self) -> Option<f64> {
+        self.span.seconds.map(|s| s / self.e.speed)
     }
 
     async fn run(&self, before: Vec<String>, args: Vec<String>, output: &Path, ctx: &JobContext) -> Result<()> {
@@ -127,7 +160,7 @@ impl Job<'_> {
         // Las opciones de salida van antes del formato, que es lo último.
         let at = args.len().saturating_sub(2);
         args.splice(at..at, self.metadata());
-        ffmpeg::run(&before, self.path, &args, output, self.span.seconds, ctx).await
+        ffmpeg::run(&before, self.path, &args, output, self.seconds(), ctx).await
     }
 
     async fn audio(&self, format: &'static Format, mut changes: Changes) -> Result<(PathBuf, &'static str)> {
@@ -156,9 +189,10 @@ impl Job<'_> {
     }
 
     async fn gif(&self, changes: Changes) -> Result<(PathBuf, &'static str)> {
-        let fps = self.e.gif.unwrap_or(12).clamp(1, 50);
+        // Se cogen antes de cambiar la velocidad, para que al final sean los pedidos.
+        let fps = (self.e.gif.unwrap_or(12) as f64 / self.e.speed).round().clamp(1.0, 50.0) as u32;
         let out = self.dir.join("out.gif");
-        let args = ffmpeg::gif(self.p, &self.options(), &changes, fps, self.span.seconds)?;
+        let args = ffmpeg::gif(self.p, &self.options(), &changes, fps, self.seconds())?;
         self.run(self.span.input(), args, &out, self.ctx).await?;
         Ok((out, "gif"))
     }
@@ -213,17 +247,19 @@ impl Job<'_> {
             return (vec![], vec![]);
         }
         // Al copiar cuenta cuándo se decodifica, que puede ser antes de verse.
+        // La salida se cuenta ya con la velocidad cambiada. Al copiar siempre es 1.
+        let speed = self.e.speed;
         let start = if copy { key.decoded } else { self.span.start };
         let seek = (key.decoded - 1.0).max(0.0);
         let before = if seek > 0.0 { strings(["-ss".into(), format!("{seek:.6}")]) } else { vec![] };
         let mut after = Vec::new();
         if start >= 0.02 {
-            after.extend(strings(["-ss".into(), format!("{:.6}", start - seek - 0.002)]));
+            after.extend(strings(["-ss".into(), format!("{:.6}", (start - seek - 0.002) / speed)]));
         }
         if let Some(end) = self.span.end {
             // Contar desde que se ve evita que se cuelen fotogramas de más al final.
             let shown = if copy { key.shown } else { start };
-            after.extend(strings(["-t".into(), format!("{:.6}", end - shown)]));
+            after.extend(strings(["-t".into(), format!("{:.6}", (end - shown) / speed)]));
         }
         (before, after)
     }
@@ -257,7 +293,7 @@ impl Job<'_> {
     }
 
     async fn small_audio(&self, from: &'static str, limit: u64, changes: Changes) -> Result<(PathBuf, &'static str)> {
-        let seconds = self.span.seconds.ok_or_else(|| invalid("No se sabe cuánto dura el audio."))?;
+        let seconds = self.seconds().ok_or_else(|| invalid("No se sabe cuánto dura el audio."))?;
         let to = match from {
             "mp3" | "opus" => from,
             _ => "m4a",
@@ -298,7 +334,7 @@ impl Job<'_> {
     /// pocos bits se pasa; si no cabe, por CPU en dos pasadas.
     async fn small_video(&self, limit: u64, changes: Changes) -> Result<(PathBuf, &'static str)> {
         let v = self.p.video().ok_or_else(|| invalid("El archivo no contiene vídeo."))?;
-        let seconds = self.span.seconds.ok_or_else(|| invalid("No se sabe cuánto dura el vídeo."))?;
+        let seconds = self.seconds().ok_or_else(|| invalid("No se sabe cuánto dura el vídeo."))?;
         let total = (limit as f64 * 8.0 / 1000.0 - 100.0).max(0.0) / seconds * 0.98;
         let audio = self.p.sound().filter(|_| !changes.mute);
         let audio_kbps = match total {
@@ -313,7 +349,7 @@ impl Job<'_> {
             return Err(too_small(MIN_VIDEO_KBPS + audio_kbps, seconds));
         }
         // Más bits que el original no lo mejoran.
-        let original = self.path.metadata()?.len() as f64 * 8.0 / 1000.0 / self.p.duration().unwrap_or(seconds);
+        let original = self.path.metadata()?.len() as f64 * 8.0 / 1000.0 / self.p.duration().unwrap_or(seconds) * self.e.speed.max(1.0);
         kbps = kbps.min(original.max(MIN_VIDEO_KBPS));
 
         let side = self.side_for(v, kbps);
@@ -348,7 +384,7 @@ impl Job<'_> {
                 [base.clone(), x264, rate(kbps)].concat()
             };
             let first = [pass("1"), strings(["-an", "-f", "null"])].concat();
-            ffmpeg::run(&before, self.path, &first, &self.dir.join("nada"), self.span.seconds, &self.ctx.part(0, 2)).await?;
+            ffmpeg::run(&before, self.path, &first, &self.dir.join("nada"), self.seconds(), &self.ctx.part(0, 2)).await?;
             let second = [pass("2"), sound.clone(), end.clone()].concat();
             self.run(before.clone(), second, &out, &self.ctx.part(1, 2)).await?;
             if fits(&out)? {

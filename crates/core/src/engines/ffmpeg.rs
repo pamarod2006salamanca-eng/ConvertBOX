@@ -144,6 +144,11 @@ pub struct Stream {
     channels: u32,
     /// Fotogramas que se decodifican antes de tiempo.
     pub has_b_frames: u32,
+    profile: String,
+    time_base: String,
+    sample_rate: String,
+    /// Resume la configuración del códec.
+    extradata_hash: String,
     disposition: Disposition,
 }
 
@@ -178,6 +183,15 @@ impl Stream {
         Some(n.parse::<f64>().ok()? / d.parse::<f64>().ok()?).filter(|f| f.is_finite() && *f > 0.0)
     }
 
+    /// Pistas tan iguales que se pueden poner una detrás de otra sin recomprimir.
+    pub fn continues(&self, o: &Stream) -> bool {
+        let key = |s: &Stream| {
+            let texts = [&s.codec_name, &s.profile, &s.pix_fmt, &s.sample_fmt, &s.sample_rate, &s.time_base, &s.extradata_hash, &s.sample_aspect_ratio, &s.color_transfer].map(String::clone);
+            (s.index, texts, s.width, s.height, s.channels, s.rotation(), s.fps().map(|f| (f * 10.0).round() as u32))
+        };
+        key(self) == key(o)
+    }
+
     /// Vídeo de alto rango dinámico, como el que graban muchos móviles.
     fn hdr(&self) -> bool {
         matches!(self.color_transfer.as_str(), "arib-std-b67" | "smpte2084")
@@ -208,7 +222,7 @@ impl Probe {
 pub async fn probe(input: &Path, ctx: &JobContext) -> Result<Probe> {
     let program = locate::require("ffmpeg", "ffprobe")?;
     let mut args: Vec<std::ffi::OsString> =
-        ["-v", "error", "-protocol_whitelist", "file", "-of", "json", "-show_streams", "-show_format"]
+        ["-v", "error", "-protocol_whitelist", "file", "-of", "json", "-show_streams", "-show_format", "-show_data_hash", "md5"]
             .map(Into::into)
             .to_vec();
     args.push(file_url(input));
@@ -241,7 +255,7 @@ pub async fn hardware_h264(ctx: &JobContext) -> Option<&'static str> {
         .await
 }
 
-fn hardware_quality(encoder: &str) -> &'static [&'static str] {
+pub fn hardware_quality(encoder: &str) -> &'static [&'static str] {
     match encoder {
         "h264_videotoolbox" => &["-q:v", "62"],
         "h264_nvenc" => &["-preset", "p4", "-cq", "23"],

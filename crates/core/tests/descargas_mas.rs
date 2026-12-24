@@ -25,7 +25,7 @@ const ESTRELLAS: &str = "https://www.youtube.com/watch?v=TF8THY5spmo";
 const LISTA: &str = "https://www.youtube.com/playlist?list=PLa1F2ddGya_-XN7pLYTvV2fLz9XA0ncUN";
 
 fn request(url: &str, res: Option<u32>) -> Request {
-    Request { url: url.into(), title: "vídeo".into(), item: None, format: Format::Mp4, res, subtitle: None, folder: None }
+    Request { url: url.into(), title: "vídeo".into(), item: None, format: Format::Mp4, res, subtitle: None, folder: None, section: None }
 }
 
 fn probe(file: &Path) -> String {

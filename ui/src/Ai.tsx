@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, basename, bytes, on, useDrop, type AiAction, type AiRequest, type AiStatus, type Category, type Job } from "./api";
+import { api, basename, bytes, on, useDrop, type AiAction, type AiRequest, type AiStatus, type Backdrop, type Category, type Job } from "./api";
 import { Choice } from "./Choice";
 import { JobRow } from "./JobRow";
 import { useSetting } from "./Settings";
@@ -19,10 +19,11 @@ interface Row {
 type Tool = AiAction["tool"];
 type Result = { title: string; path: string } & ({ text: string } | { image: string });
 
-const TOOLS = [["transcribe", "Transcribir"], ["subtitle", "Poner subtítulos"], ["background", "Quitar fondo"]] as const;
+const TOOLS = [["transcribe", "Transcribir"], ["subtitle", "Poner subtítulos"], ["text", "Sacar texto"], ["background", "Quitar fondo"]] as const;
 const ACCEPTS: Record<Tool, { kinds: Category[]; what: string; idle: string }> = {
   transcribe: { kinds: ["video", "audio"], what: "Añade un vídeo o un audio.", idle: "no tiene voz" },
   subtitle: { kinds: ["video"], what: "Añade un vídeo.", idle: "solo vídeos" },
+  text: { kinds: ["image"], what: "Añade una foto con texto.", idle: "solo imágenes" },
   background: { kinds: ["image"], what: "Añade una imagen.", idle: "solo imágenes" },
 };
 const LANGUAGES = [
@@ -32,10 +33,12 @@ const LANGUAGES = [
 ] as const;
 const FORMATS = [["txt", "Texto"], ["srt", "SRT"], ["vtt", "VTT"]] as const;
 type TextFormat = (typeof FORMATS)[number][0];
+const BACKDROPS = [["none", "Transparente"], ["white", "Blanco"], ["color", "Color"], ["blur", "Desenfocado"], ["image", "Otra foto"]] as const;
+type Behind = (typeof BACKDROPS)[number][0];
 
 const isSubtitle = (path: string) => /\.(srt|vtt|ass)$/i.test(path);
 
-export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; enginesVersion: number; goToEngines: () => void }) {
+export function Ai({ active, incoming, enginesVersion, goToEngines }: { active: boolean; incoming: string[]; enginesVersion: number; goToEngines: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [tool, setTool] = useState<Tool>("transcribe");
   const [rows, setRows] = useState<Row[]>([]);
@@ -56,8 +59,13 @@ export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; e
   const [subtitles, setSubtitles] = useState<string | null>(null);
   const [mode, setMode] = useState<"fast" | "best">("best");
   const [cutout, setCutout] = useState<"png" | "webp">("png");
+  const [opaque, setOpaque] = useState<"jpg" | "png">("jpg");
+  const [behind, setBehind] = useState<Behind>("none");
+  const [color, setColor] = useState("#3b82f6");
+  const [photo, setPhoto] = useState<string | null>(null);
 
   const dragging = useDrop(active, (paths) => void add(paths));
+  useEffect(() => void add(incoming), [incoming]);
   useEffect(() => on<{ id: number } & Job>("job", ({ id, ...job }) => setJobs((old) => ({ ...old, [id]: job as Job }))), []);
   useEffect(() => void api.engines().then((all) => setAbsent(all.filter((e) => !e.path))), [enginesVersion]);
   useEffect(() => void api.aiStatus().then(setStatus, (e) => setError(String(e))), []);
@@ -110,7 +118,7 @@ export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; e
   const ready = items.filter((i) => ACCEPTS[tool].kinds.includes(i.category));
   const fast = mode === "fast" && !!status?.fast;
   const listens = tool === "transcribe" || (tool === "subtitle" && !subtitles);
-  const needed = [...(tool === "background" ? [] : ["ffmpeg"]), ...(listens ? ["whisper"] : [])];
+  const needed = [...(tool === "background" || tool === "text" ? [] : ["ffmpeg"]), ...(listens ? ["whisper"] : [])];
   const missing = absent.filter((e) => needed.includes(e.id));
   const model = status?.models.find((m) => m.id === (listens ? "voz" : tool === "background" && !fast ? "fondo" : ""));
   const lacking = model && !model.ready ? model : null;
@@ -121,7 +129,29 @@ export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; e
     switch (tool) {
       case "transcribe": return { tool, language, formats };
       case "subtitle": return { tool, language, burn, file: subtitles };
-      case "background": return { tool, mode: fast ? "fast" : "best", format: cutout };
+      case "text": return { tool };
+      case "background": return { tool, mode: fast ? "fast" : "best", format: behind === "none" ? cutout : opaque, backdrop: backdrop() };
+    }
+  }
+
+  function backdrop(): Backdrop {
+    switch (behind) {
+      case "white": return { kind: "color", color: "#ffffff" };
+      case "color": return { kind: "color", color };
+      case "image": return photo ? { kind: "image", path: photo } : { kind: "none" };
+      default: return { kind: behind };
+    }
+  }
+
+  async function pickPhoto() {
+    const picked = await api.pickFiles();
+    if (!picked.length) return;
+    try {
+      const file = (await api.inspect(picked)).find((f) => f.format?.category === "image");
+      if (file) setPhoto(file.path);
+      else setError("El fondo tiene que ser una imagen.");
+    } catch (e) {
+      setError(String(e));
     }
   }
 
@@ -163,7 +193,7 @@ export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; e
   const jobOf = (r: Row): Job => jobs[r.id] ?? { state: "running", progress: 0 };
   const busy = rows.filter((r) => jobOf(r).state === "running");
   const many = ready.length > 1 ? ` ${ready.length} archivos` : "";
-  const enough = ready.length > 0 && (tool !== "transcribe" || formats.length > 0);
+  const enough = ready.length > 0 && (tool !== "transcribe" || formats.length > 0) && (tool !== "background" || behind !== "image" || !!photo);
   const toggle = (f: TextFormat) => setFormats((old) => (old.includes(f) ? old.filter((o) => o !== f) : [...old, f]));
 
   if (!items.length && !rows.length && !subtitles) {
@@ -171,7 +201,7 @@ export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; e
       <button className={`empty ${dragging ? "over" : ""}`} onClick={async () => add(await api.pickFiles())}>
         <strong>{dragging ? "Suéltalos aquí" : "Arrastra un vídeo, un audio o una foto"}</strong>
         <span>o haz clic para elegirlos</span>
-        <small>Transcribir, poner subtítulos y quitar el fondo. Todo se hace en tu equipo, sin enviar nada.</small>
+        <small>Transcribir, poner subtítulos, sacar el texto de una foto y quitar el fondo. Todo se hace en tu equipo, sin enviar nada.</small>
       </button>
     );
   }
@@ -198,6 +228,7 @@ export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; e
             return (
               <JobRow
                 key={r.id}
+                from="ai"
                 title={r.title}
                 tip={r.request.path}
                 detail={r.detail}
@@ -260,7 +291,7 @@ export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; e
             )}
             <button className="quiet" onClick={() => setResult(null)}>Cerrar</button>
           </div>
-          {"text" in result ? <pre tabIndex={0}>{result.text}</pre> : <div className="cutout"><img src={result.image} alt="Imagen sin fondo" /></div>}
+          {"text" in result ? <pre tabIndex={0}>{result.text}</pre> : <div className="cutout"><img src={result.image} alt="Resultado" /></div>}
         </section>
       ) : (
         <ul className="files docs">
@@ -325,7 +356,19 @@ export function Ai({ active, enginesVersion, goToEngines }: { active: boolean; e
             {status?.fast && (
               <Choice label="Calidad" value={mode} onChange={setMode} options={[["fast", "Rápido"], ["best", "Máxima calidad"]]} />
             )}
-            <Choice label="Formato" value={cutout} onChange={setCutout} options={[["png", "PNG"], ["webp", "WebP"]]} />
+            <label>
+              Fondo
+              <select value={behind} onChange={(e) => setBehind(e.target.value as Behind)}>
+                {BACKDROPS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+              {behind === "color" && <input type="color" aria-label="Color del fondo" value={color} onChange={(e) => setColor(e.target.value)} />}
+              {behind === "image" && (
+                <button className="folder" title={photo ?? undefined} onClick={pickPhoto}>{photo ? basename(photo) : "Elegir foto"}</button>
+              )}
+            </label>
+            {behind === "none"
+              ? <Choice label="Formato" value={cutout} onChange={setCutout} options={[["png", "PNG"], ["webp", "WebP"]]} />
+              : <Choice label="Formato" value={opaque} onChange={setOpaque} options={[["jpg", "JPG"], ["png", "PNG"]]} />}
           </>
         )}
         <label>

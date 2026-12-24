@@ -10,7 +10,7 @@ use transmuta_core::{
     Error, JobContext,
     convert::Converter,
     locate,
-    tools::ai::{Action, Ai, Cutout, Mode, Request, TextFormat, background::BackgroundRemover, models},
+    tools::ai::{Action, Ai, Backdrop, Cutout, Mode, Request, TextFormat, background::BackgroundRemover, models},
 };
 
 static CONVERTER: LazyLock<Converter> = LazyLock::new(Default::default);
@@ -60,6 +60,9 @@ fn transcribe(formats: &[TextFormat]) -> Action {
 }
 fn subtitle(burn: bool, file: Option<PathBuf>) -> Action {
     Action::Subtitle { language: "es".into(), burn, file }
+}
+fn cutout(mode: Mode, format: Cutout, backdrop: Backdrop) -> Action {
+    Action::Background { mode, format, backdrop }
 }
 
 /// Un vídeo azul liso con la voz a partir de `delay` segundos.
@@ -165,13 +168,56 @@ async fn quita_el_fondo() {
     let heic = dir.path().join("bola.heic");
     magick(&[s(&dir.path().join("b.png")), s(&heic)]);
     for (file, mode, format, ext) in [(&file, Mode::Fast, Cutout::Png, "png"), (&file, Mode::Best, Cutout::Webp, "webp"), (&heic, Mode::Fast, Cutout::Png, "png")] {
-        let made = run(file, Action::Background { mode, format }, out.path()).await.unwrap().remove(0);
+        let made = run(file, cutout(mode, format, Backdrop::None), out.path()).await.unwrap().remove(0);
         assert!(s(&made).contains("bola (sin fondo)") && made.extension().unwrap() == ext, "{made:?}");
         assert_eq!(magick(&["identify", "-format", "%wx%h", s(&made)]), "900x600");
         assert!(alpha(&made, "450,300") > 0.95, "{mode:?}: la bola se ha borrado");
         assert!(["10,10", "890,590", "450,60"].iter().all(|p| alpha(&made, p) < 0.05), "{mode:?}: queda fondo");
     }
     assert_eq!(names(out.path()).len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cambia_el_fondo() {
+    let (dir, out) = dirs();
+    let file = dir.path().join("bola.png");
+    ball(&file);
+    // En otro formato, para que también pase por su conversión.
+    let other = dir.path().join("otra.heic");
+    magick(&["-size", "400x400", "xc:blue", s(&other)]);
+    for (backdrop, format, ext) in [
+        (Backdrop::Color { color: "#0000ff".into() }, Cutout::Jpg, "jpg"),
+        (Backdrop::Image { path: other }, Cutout::Webp, "webp"),
+        (Backdrop::Blur, Cutout::Png, "png"),
+    ] {
+        let blue = backdrop != Backdrop::Blur;
+        let made = run(&file, cutout(Mode::Fast, format, backdrop), out.path()).await.unwrap().remove(0);
+        assert_eq!(made.file_name().unwrap().to_str().unwrap(), format!("bola (fondo nuevo).{ext}"));
+        assert_eq!(magick(&["identify", "-format", "%wx%h %[opaque]", s(&made)]).to_lowercase(), "900x600 true");
+        let at = |place: &str| -> Vec<f64> {
+            let color = magick(&[s(&made), "-format", &["r", "g", "b"].map(|c| format!("%[fx:p{{{place}}}.{c}]")).join(" "), "info:"]);
+            color.split(' ').map(|n| n.parse().unwrap()).collect()
+        };
+        let (ball, corner) = (at("450,300"), at("10,10"));
+        assert!(ball[0] > 0.9 && ball[2] < 0.75, "{ext}: la bola se ha borrado: {ball:?}");
+        assert_eq!(corner[2] > 0.9 && corner[0] < 0.1, blue, "{ext}: {corner:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn saca_el_texto_de_una_foto() {
+    let (dir, out) = dirs();
+    let text = ["¿Mañana habrá reunión?", "El camión llegó aquí", "según el señor Muñoz."];
+    let label = format!("label:{}", text.join("\n"));
+    let font = "/System/Library/Fonts/Supplemental/Arial.ttf";
+    // Letras negras: sobre blanco y sobre transparente.
+    for (name, back) in [("nota ñ.jpg", "white"), ("nota.heic", "white"), ("clara.png", "none")] {
+        let file = dir.path().join(name);
+        magick(&["-background", back, "-fill", "black", "-font", font, "-pointsize", "48", &label, "-bordercolor", back, "-border", "40", s(&file)]);
+        let made = run(&file, Action::Text, out.path()).await.unwrap_or_else(|e| panic!("{name}: {e}")).remove(0);
+        assert_eq!(made.file_name().unwrap().to_str().unwrap(), format!("{} (texto).txt", name.rsplit_once('.').unwrap().0));
+        assert_eq!(fs::read_to_string(&made).unwrap().lines().collect::<Vec<_>>(), text, "{name}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -185,8 +231,8 @@ async fn los_fallos_se_explican_y_no_dejan_restos() {
     fs::write(at("vacio.srt"), "").unwrap();
     magick(&["-size", "400x300", "xc:gray", s(&at("lisa.png"))]);
     magick(&["-size", "40x30", "xc:red", "xc:blue", s(&at("anima.gif"))]);
-    let best = || Action::Background { mode: Mode::Best, format: Cutout::Png };
-    let fast = || Action::Background { mode: Mode::Fast, format: Cutout::Png };
+    let best = || cutout(Mode::Best, Cutout::Png, Backdrop::None);
+    let fast = || cutout(Mode::Fast, Cutout::Png, Backdrop::None);
     for (name, action, expected) in [
         ("silencio.wav", transcribe(&[TextFormat::Txt]), "ninguna voz"),
         ("mudo.mp4", transcribe(&[TextFormat::Txt]), "no tiene sonido"),
@@ -201,6 +247,13 @@ async fn los_fallos_se_explican_y_no_dejan_restos() {
         ("lisa.png", best(), "ningún objeto"),
         ("anima.gif", fast(), "con movimiento"),
         ("silencio.wav", fast(), "de una imagen"),
+        ("lisa.png", cutout(Mode::Fast, Cutout::Jpg, Backdrop::None), "no guarda la transparencia"),
+        ("lisa.png", cutout(Mode::Fast, Cutout::Jpg, Backdrop::Color { color: "rojo".into() }), "color del fondo"),
+        ("lisa.png", cutout(Mode::Fast, Cutout::Jpg, Backdrop::Image { path: at("silencio.wav") }), "tiene que ser una imagen"),
+        ("lisa.png", Action::Text, "No se ha encontrado texto"),
+        ("rota.jpg", Action::Text, "dañado"),
+        ("anima.gif", Action::Text, "con movimiento"),
+        ("silencio.wav", Action::Text, "de una imagen"),
     ] {
         match run(&at(name), action, out.path()).await {
             Err(e) => assert!(e.to_string().contains(expected), "{name}: {e}"),
@@ -231,7 +284,7 @@ async fn cancelar_es_inmediato() {
     ball(&ball_file);
     for (file, action, after, limit) in [
         (&talk, transcribe(&[TextFormat::Txt]), 1.5, 1.0),
-        (&ball_file, Action::Background { mode: Mode::Best, format: Cutout::Png }, 6.0, 3.0),
+        (&ball_file, cutout(Mode::Best, Cutout::Png, Backdrop::None), 6.0, 3.0),
     ] {
         let cancel = CancellationToken::new();
         let ctx = JobContext::new(cancel.clone(), |_| {});

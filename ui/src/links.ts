@@ -17,6 +17,6 @@ type Common = Pick<DownloadRequest, "format" | "res" | "subtitle">;
 export function listRequests(list: Extract<Preview, { kind: "list" }>, common: Common, chosen?: Set<number>): DownloadRequest[] {
   const digits = String(list.entries.length).length;
   return list.entries.flatMap((e, n) =>
-    !chosen || chosen.has(n) ? [{ ...common, url: e.url, title: `${String(n + 1).padStart(digits, "0")} ${e.title}`, item: e.item, folder: list.title }] : [],
+    !chosen || chosen.has(n) ? [{ ...common, url: e.url, title: `${String(n + 1).padStart(digits, "0")} ${e.title}`, item: e.item, folder: list.title, section: null }] : [],
   );
 }

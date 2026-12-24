@@ -4,10 +4,12 @@
 //! Todos los cambios de un archivo se aplican en una sola pasada, y si se puede
 //! hacer sin recomprimir, no se recomprime.
 
+mod join;
 mod media;
 mod metadata;
 mod photo;
 
+pub use join::join;
 pub(crate) use photo::{animated, blocking};
 
 use crate::{Error, JobContext, Quality, Result, convert::Converter, detect, engines::ffmpeg, formats::{Category, Format}, output};
@@ -21,7 +23,7 @@ pub struct Request {
 }
 
 /// Cambios pedidos. El orden es siempre: giro, espejo, encuadre y tamaño.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Edits {
     /// Segundos desde el principio.
@@ -37,11 +39,22 @@ pub struct Edits {
     /// Límite en píxeles del lado mayor. Nunca agranda.
     pub max_side: Option<u32>,
     pub sound: Sound,
+    /// 2 va el doble de rápido. La voz no cambia de tono.
+    pub speed: f64,
     pub max_bytes: Option<u64>,
     /// Convierte el vídeo en un GIF con estos fotogramas por segundo.
     pub gif: Option<u32>,
     pub clean: bool,
     pub quality: Quality,
+}
+
+impl Default for Edits {
+    fn default() -> Self {
+        Self {
+            start: None, end: None, lossless: false, turn: 0, mirror: false, crop: None, max_side: None,
+            sound: Sound::Keep, speed: 1.0, max_bytes: None, gif: None, clean: false, quality: Quality::default(),
+        }
+    }
 }
 
 /// Parte visible, en fracciones del ancho y del alto ya girados.
@@ -82,7 +95,7 @@ impl Edits {
 
     /// Cambia la imagen, y por tanto obliga a recomprimirla.
     fn redraws(&self) -> bool {
-        self.turn() != 0 || self.mirror || self.crop.is_some() || self.max_side.is_some()
+        self.turn() != 0 || self.mirror || self.crop.is_some() || self.max_side.is_some() || self.speed != 1.0
     }
 
     fn suffix(&self) -> &'static str {
@@ -204,6 +217,9 @@ fn check(e: &Edits) -> Result<()> {
     let numbers = [e.start, e.end].into_iter().flatten().chain(e.crop.iter().flat_map(|c| [c.x, c.y, c.w, c.h]));
     if numbers.into_iter().any(|n| !n.is_finite() || n < 0.0) || e.crop.is_some_and(|c| c.w <= 0.0 || c.h <= 0.0) {
         return Err(invalid("El recorte no es válido."));
+    }
+    if !(0.25..=4.0).contains(&e.speed) {
+        return Err(invalid("La velocidad tiene que estar entre 0,25 y 4."));
     }
     if e.max_side.is_some_and(|s| s < 16) {
         return Err(invalid("El tamaño es demasiado pequeño."));

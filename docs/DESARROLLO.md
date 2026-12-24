@@ -72,7 +72,11 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 - **Aviso al terminar**: solo sale si la ventana no está delante y ConvertBOX tiene permiso en Ajustes del Sistema → Notificaciones. Sin permiso, macOS lo guarda en el Centro de notificaciones sin mostrarlo.
 - **Estimación del tamaño** (`Converter::estimate`): se mide, no se calcula. Las imágenes se convierten aparte, y del vídeo y el audio se prueban tres trozos de 4 s. En las pruebas sale entre 1,00 y 1,18 veces el tamaño real. De documentos y comprimidos no se dice nada.
 - **Cristal sin coste** (`ui/src/styles.css`): el fondo es un degradado fijo ya difuso, y encima van capas translúcidas con bordes de luz. No se usa `backdrop-filter`, que obliga a desenfocar en cada fotograma, ni sombras en cada fila.
-- **Panel**: Conversor, YouTube, Edición PDF e IA arriba; Motores y Ajustes abajo. Editar e Historial son pestañas de Conversor.
+- **Panel**: Conversor, Editar, YouTube, Edición PDF e IA arriba; Historial, Motores y Ajustes abajo.
+- **Seguir con…**: cada resultado se puede mandar a otra sección que lo admita (`ui/src/Next.tsx`).
+- **Unir**: si todos los archivos son iguales por dentro se juntan sin recomprimir; si no, se adaptan al primero.
+- **Velocidad**: cambia el ritmo sin cambiar el tono. Se pierden los subtítulos y los capítulos, que irían a destiempo.
+- **Pegar**: el portapapeles solo se lee al pulsar ⌘V, y desde Rust, porque la ventana no ve la ruta de los archivos copiados.
 - **Actualizaciones** (`src-tauri/src/update.rs`): no se instalan con trabajos en marcha ni si la app está abierta desde el disco del instalador, donde no se puede escribir.
 - **Logo**: el original es `docs/icono.svg`. `src-tauri/icons/ConvertBOX.icon` es el que macOS 26 pinta con su efecto de cristal; `icon.icns`, el de las versiones anteriores.
 - **Ajustes** (`src-tauri/src/settings.rs`): `ajustes.json`, junto al historial. Una carpeta que ya no existe se ignora al abrir.

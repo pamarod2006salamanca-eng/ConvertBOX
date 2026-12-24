@@ -442,3 +442,94 @@ async fn cancelar_y_archivos_danados() {
     assert!(run(&film, Edits::default(), out.path()).await.unwrap_err().to_string().contains("ningún cambio"));
     assert_eq!(names(out.path()), Vec::<String>::new());
 }
+
+/// Tono del sonido, contando los cruces por cero.
+fn pitch(file: &Path) -> f64 {
+    let raw = output("ffmpeg", "ffmpeg", &["-v", "error", "-i", s(file), "-ss", "0.5", "-t", "1", "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]);
+    let samples: Vec<i16> = raw.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
+    samples.windows(2).filter(|w| (w[0] < 0) != (w[1] < 0)).count() as f64 / 2.0 / (samples.len() as f64 / 8000.0)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cambiar_la_velocidad_sin_cambiar_el_tono() {
+    let (dir, out) = dirs();
+    let file = clip(dir.path(), "v.mp4");
+    for (speed, start, end) in [(2.0, None, None), (0.5, None, None), (4.0, None, None), (2.0, Some(3.2), Some(6.2))] {
+        let made = run(&file, Edits { speed, start, end, ..Default::default() }, out.path()).await.unwrap();
+        let wanted = (end.unwrap_or(8.0) - start.unwrap_or(0.0)) / speed;
+        assert!((duration(&made) - wanted).abs() < 0.15, "{speed}×: dura {} y no {wanted}", duration(&made));
+        assert!((pitch(&made) - 440.0).abs() < 12.0, "{speed}×: suena a {} Hz", pitch(&made));
+        // A mitad del resultado se ve la mitad del tramo original.
+        let near = difference(&frame(&made, wanted / 2.0), &frame(&file, start.unwrap_or(0.0) + wanted / 2.0 * speed));
+        assert!(near < 9.0, "{speed}×: la imagen no corresponde ({near:.1})");
+        let rate = probe("stream=avg_frame_rate", &made);
+        assert!(speed < 1.0 || rate.starts_with("25/1"), "{speed}×: {rate}");
+    }
+    let sound = dir.path().join("a.mp3");
+    ffmpeg("-f lavfi -i sine=440:d=6", &sound);
+    let made = run(&sound, Edits { speed: 1.5, ..Default::default() }, out.path()).await.unwrap();
+    assert!((duration(&made) - 4.0).abs() < 0.15 && (pitch(&made) - 440.0).abs() < 12.0, "MP3: {} s, {} Hz", duration(&made), pitch(&made));
+    let gif = run(&file, Edits { speed: 2.0, gif: Some(10), ..Default::default() }, out.path()).await.unwrap();
+    assert!((duration(&gif) - 4.0).abs() < 0.3, "{}", duration(&gif));
+    let small = run(&file, Edits { speed: 2.0, max_bytes: Some(400_000), ..Default::default() }, out.path()).await.unwrap();
+    assert!((duration(&small) - 4.0).abs() < 0.15 && small.metadata().unwrap().len() <= 400_000);
+    assert!(run(&file, Edits { speed: 0.0, ..Default::default() }, out.path()).await.is_err());
+}
+
+async fn join(files: &[(&Path, Edits)], out: &Path) -> Result<PathBuf, Error> {
+    let requests: Vec<Request> = files.iter().map(|(p, e)| Request { path: p.to_path_buf(), edits: e.clone() }).collect();
+    edit::join(&CONVERTER, &requests, out, &JobContext::silent()).await.map(|mut f| f.remove(0))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unir_iguales_no_recomprime() {
+    let (dir, out) = dirs();
+    let none = Edits::default;
+    for ext in ["mp4", "mkv", "mov"] {
+        // Un apóstrofo en el nombre es lo que podría romper la lista.
+        let (a, b) = (clip(dir.path(), &format!("d'un día.{ext}")), clip(dir.path(), &format!("b.{ext}")));
+        let made = join(&[(&a, none()), (&b, none())], out.path()).await.unwrap();
+        assert_eq!(made.file_name().unwrap().to_str().unwrap(), format!("d'un día (unido).{ext}"));
+        assert!((duration(&made) - 16.0).abs() < 0.2, "{ext}: {}", duration(&made));
+        let sizes = a.metadata().unwrap().len() + b.metadata().unwrap().len();
+        assert!((made.metadata().unwrap().len() as f64 / sizes as f64 - 1.0).abs() < 0.03, "{ext}: se ha recomprimido");
+        assert!(difference(&frame(&made, 10.0), &frame(&b, 2.0)) < 6.0, "{ext}");
+    }
+    for ext in ["mp3", "wav", "flac", "m4a"] {
+        let (a, b) = (dir.path().join(format!("a.{ext}")), dir.path().join(format!("b.{ext}")));
+        ffmpeg("-f lavfi -i sine=440:d=3", &a);
+        ffmpeg("-f lavfi -i sine=880:d=2", &b);
+        let made = join(&[(&a, none()), (&b, none())], out.path()).await.unwrap();
+        assert!(made.extension().unwrap() == ext && (duration(&made) - 5.0).abs() < 0.2, "{ext}: {}", duration(&made));
+        // Decodificado, no solo lo que diga la cabecera.
+        let heard = output("ffmpeg", "ffmpeg", &["-v", "error", "-i", s(&made), "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]).len() as f64 / 16000.0;
+        assert!((heard - 5.0).abs() < 0.2, "{ext}: se oyen {heard} s");
+    }
+    assert_eq!(names(out.path()).len(), 7, "quedan restos");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unir_distintos_los_adapta_al_primero() {
+    let (dir, out) = dirs();
+    let (a, tall, mute) = (clip(dir.path(), "a.mp4"), dir.path().join("alto.webm"), dir.path().join("mudo.mov"));
+    ffmpeg("-f lavfi -i testsrc=s=200x400:r=50:d=3 -f lavfi -i sine=880:r=44100:d=3 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -c:a libopus", &tall);
+    ffmpeg("-f lavfi -i testsrc=s=640x360:r=30:d=2 -c:v libx264 -pix_fmt yuv420p", &mute);
+    // El primero, recortado y a doble velocidad: 4 s que pasan a 2.
+    let first = Edits { start: Some(2.0), end: Some(6.0), speed: 2.0, ..Default::default() };
+    let made = join(&[(&a, first), (&mute, Edits::default()), (&tall, Edits::default())], out.path()).await.unwrap();
+    assert_eq!(names(out.path()), ["a (unido).mp4"]);
+    let info = edit::info(&made, &JobContext::silent()).await.unwrap();
+    assert_eq!((info.width, info.height, info.sound), (320, 180, true));
+    assert!((duration(&made) - 7.0).abs() < 0.2, "{}", duration(&made));
+    let lengths: Vec<f64> = probe("stream=duration", &made).split(' ').map(|d| d.parse().unwrap()).collect();
+    assert!((lengths[0] - lengths[1]).abs() < 0.15, "imagen y sonido no acaban a la vez: {lengths:?}");
+    // El vertical queda centrado, con franjas negras a los lados.
+    let last = frame(&made, 5.5);
+    assert!(last[18 * 64 + 2] < 24 && last[18 * 64 + 61] < 24, "faltan las franjas");
+
+    let sound = dir.path().join("a.mp3");
+    ffmpeg("-f lavfi -i sine=440:d=2", &sound);
+    assert!(join(&[(&a, Edits::default()), (&sound, Edits::default())], out.path()).await.is_err());
+    assert!(join(&[(&a, Edits::default())], out.path()).await.is_err());
+    assert_eq!(names(out.path()).len(), 1, "quedan restos");
+}

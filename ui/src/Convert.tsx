@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, basename, bytes, on, seconds, useDrop, type Category, type Inspected, type Job, type Request, type Target } from "./api";
+import { Next } from "./Next";
 import { useSetting } from "./Settings";
 
 interface Item extends Inspected {
@@ -302,6 +303,7 @@ function Row({ item, job, estimate, missing, onTarget, onRemove, onRetry, goToEn
         {job?.state === "running" && (progress > 0 ? `${Math.round(progress * 100)} %` : "En marcha")}
         {job?.state === "done" && (
           <>
+            <Next paths={job.outputs} from="convert" />
             <button className="link" onClick={() => api.reveal(job.outputs[0])}>Mostrar</button> {seconds(job.seconds)}
           </>
         )}

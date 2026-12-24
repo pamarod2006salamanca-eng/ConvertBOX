@@ -43,7 +43,7 @@ const LANGUAGES = [
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function Pdf({ active, enginesVersion, goToEngines }: { active: boolean; enginesVersion: number; goToEngines: () => void }) {
+export function Pdf({ active, incoming, enginesVersion, goToEngines }: { active: boolean; incoming: string[]; enginesVersion: number; goToEngines: () => void }) {
   const [docs, setDocs] = useState<Doc[]>([]);
   const [tool, setTool] = useState<Tool>("merge");
   const [current, setCurrent] = useState<string | null>(null);
@@ -66,6 +66,7 @@ export function Pdf({ active, enginesVersion, goToEngines }: { active: boolean; 
   const [languages, setLanguages] = useState<string>("spa+eng");
 
   const dragging = useDrop(active, (paths) => void add(paths));
+  useEffect(() => void add(incoming), [incoming]);
   useEffect(() => on<{ id: number } & Job>("job", ({ id, ...job }) => setJobs((old) => ({ ...old, [id]: job as Job }))), []);
   useEffect(() => void api.engines().then((all) => setAbsent(all.filter((e) => !e.path))), [enginesVersion]);
 
@@ -223,6 +224,7 @@ export function Pdf({ active, enginesVersion, goToEngines }: { active: boolean; 
         <ul className="files downloads results">
           {rows.map((r) => (
             <JobRow
+              from="pdf"
               key={r.id}
               title={r.title}
               tip={r.request.sources.map((s) => s.path).join("\n")}

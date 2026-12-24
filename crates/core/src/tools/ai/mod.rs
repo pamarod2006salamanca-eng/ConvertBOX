@@ -1,8 +1,9 @@
-//! IA en local: transcribir, subtitular y quitar el fondo.
+//! IA en local: transcribir, subtitular, leer el texto de una foto y quitar el fondo.
 
 pub mod background;
 pub mod models;
 mod subtitles;
+mod text;
 mod transcribe;
 #[cfg(target_os = "macos")]
 mod vision;
@@ -15,7 +16,8 @@ use crate::{
     formats::Category,
     output,
 };
-use background::BackgroundRemover;
+use super::edit::blocking;
+use background::{BackgroundRemover, Behind, Cut};
 use models::Models;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -43,7 +45,9 @@ pub enum Action {
         /// Subtítulos ya hechos. Sin ellos, se transcribe.
         file: Option<PathBuf>,
     },
-    Background { mode: Mode, format: Cutout },
+    /// Lee el texto de una imagen, con la función del propio macOS.
+    Text,
+    Background { mode: Mode, format: Cutout, backdrop: Backdrop },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -62,12 +66,25 @@ pub enum Mode {
     Best,
 }
 
-/// Formatos que guardan la transparencia.
+/// JPG no guarda la transparencia: necesita un fondo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Cutout {
     Png,
     Webp,
+    Jpg,
+}
+
+/// Lo que se pone detrás.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Backdrop {
+    None,
+    /// El de la propia imagen, desenfocado.
+    Blur,
+    /// `#rrggbb`.
+    Color { color: String },
+    Image { path: PathBuf },
 }
 
 impl Action {
@@ -75,6 +92,7 @@ impl Action {
         match self {
             Action::Transcribe { .. } => "Transcribir",
             Action::Subtitle { .. } => "Poner subtítulos",
+            Action::Text => "Sacar texto",
             Action::Background { .. } => "Quitar fondo",
         }
     }
@@ -163,17 +181,37 @@ impl Ai {
                 ctx.check()?;
                 Ok(vec![output::place(&video, out_dir, &format!("{stem} (subtitulado)"), ext)?])
             }
-            Action::Background { mode, format: to } => {
+            Action::Text => {
+                if format.category != Category::Image {
+                    return Err(Error::Invalid("Solo se puede sacar el texto de una imagen.".into()));
+                }
+                let image = background::open(path, format.id, converter, dir, ctx).await?.image;
+                let _permit = converter.permit(1, ctx).await?;
+                let text = blocking(move || recognize(image)).await?;
+                if text.trim().is_empty() {
+                    return Err(Error::Invalid("No se ha encontrado texto en esta imagen.".into()));
+                }
+                let file = dir.join("texto.txt");
+                fs::write(&file, text + "\n")?;
+                ctx.check()?;
+                Ok(vec![output::place(&file, out_dir, &format!("{stem} (texto)"), "txt")?])
+            }
+            Action::Background { mode, format: to, backdrop } => {
                 if format.category != Category::Image {
                     return Err(Error::Invalid("Solo se puede quitar el fondo de una imagen.".into()));
+                }
+                let clear = *backdrop == Backdrop::None;
+                if clear && *to == Cutout::Jpg {
+                    return Err(Error::Invalid("JPG no guarda la transparencia. Elige PNG o WebP, o pon otro fondo.".into()));
                 }
                 let model = match mode {
                     Mode::Best => Some(self.models.require(models::BACKGROUND)?.remove(0)),
                     Mode::Fast => None,
                 };
+                let behind = Behind::open(backdrop, converter, dir, ctx).await?;
                 let image = background::open(path, format.id, converter, dir, ctx).await?;
                 self.waiting.fetch_add(1, Ordering::SeqCst);
-                let done = self.cut(image, model, *to, converter, dir, ctx).await;
+                let done = self.cut(Cut { image, behind, to: *to }, model, converter, dir, ctx).await;
                 if self.waiting.fetch_sub(1, Ordering::SeqCst) == 1 {
                     // Si otro acaba de empezar, lo volverá a cargar.
                     if let Ok(mut remover) = self.remover.try_lock() {
@@ -182,7 +220,7 @@ impl Ai {
                 }
                 let (file, ext) = done?;
                 ctx.check()?;
-                Ok(vec![output::place(&file, out_dir, &format!("{stem} (sin fondo)"), ext)?])
+                Ok(vec![output::place(&file, out_dir, &format!("{stem} ({})", if clear { "sin fondo" } else { "fondo nuevo" }), ext)?])
             }
         }
     }
@@ -198,13 +236,25 @@ impl Ai {
         transcribe::transcribe(path, &probe, language, &models, dir, ctx).await
     }
 
-    async fn cut(&self, image: background::Loaded, model: Option<PathBuf>, to: Cutout, converter: &Converter, dir: &Path, ctx: &JobContext) -> Result<(PathBuf, &'static str)> {
+    async fn cut(&self, cut: Cut, model: Option<PathBuf>, converter: &Converter, dir: &Path, ctx: &JobContext) -> Result<(PathBuf, &'static str)> {
         let (_turn, _permit) = match model {
             Some(_) => (Some(self.turn(ctx).await?), converter.permit(crate::performance_cores(), ctx).await?),
             None => (None, converter.permit(1, ctx).await?),
         };
-        background::cut(image, model, self.remover.clone(), to, dir, ctx).await
+        background::cut(cut, model, self.remover.clone(), dir, ctx).await
     }
+}
+
+#[cfg(target_os = "macos")]
+fn recognize(image: image::DynamicImage) -> Result<String> {
+    // Un texto negro sobre transparente se quedaría en negro sobre negro.
+    let image = if image.color().has_alpha() { background::flat(&image).into() } else { image };
+    vision::text(&image).map(text::join).map_err(|e| Error::engine("Sacar texto", e))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn recognize(_: image::DynamicImage) -> Result<String> {
+    Err(Error::Invalid("Sacar el texto de una imagen solo funciona en macOS.".into()))
 }
 
 async fn read(path: &Path, ctx: &JobContext) -> Result<ffmpeg::Probe> {
@@ -219,4 +269,24 @@ pub fn read_text(path: &Path) -> Result<String> {
         return Err(Error::Invalid("Este archivo no se puede mostrar aquí.".into()));
     }
     crate::text::read(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entiende_lo_que_manda_la_ventana() {
+        let read = |json: &str| serde_json::from_str::<Action>(json).unwrap();
+        assert!(matches!(read(r#"{"tool":"text"}"#), Action::Text));
+        for (json, expected) in [
+            (r#"{"kind":"none"}"#, Backdrop::None),
+            (r#"{"kind":"blur"}"#, Backdrop::Blur),
+            (r##"{"kind":"color","color":"#ff0000"}"##, Backdrop::Color { color: "#ff0000".into() }),
+            (r#"{"kind":"image","path":"/a.jpg"}"#, Backdrop::Image { path: "/a.jpg".into() }),
+        ] {
+            let Action::Background { mode: Mode::Fast, format: Cutout::Jpg, backdrop } = read(&format!(r#"{{"tool":"background","mode":"fast","format":"jpg","backdrop":{json}}}"#)) else { panic!("{json}") };
+            assert_eq!(backdrop, expected);
+        }
+    }
 }

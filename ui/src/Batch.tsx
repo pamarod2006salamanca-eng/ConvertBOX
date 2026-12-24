@@ -94,7 +94,7 @@ export function Batch({ batch, disabled, folder, onError, onStart }: {
       // Lo que no tiene imagen, como una canción suelta, se guarda como audio.
       const video = kind === "video" && (p.kind === "list" || p.qualities.length > 0);
       const common = { format: video ? "mp4" : audio, res: video ? res : null, subtitle: null } as const;
-      return p.kind === "list" ? listRequests(p, common) : [{ ...common, url: p.url, title: p.title, item: null, folder: null }];
+      return p.kind === "list" ? listRequests(p, common) : [{ ...common, url: p.url, title: p.title, item: null, folder: null, section: null }];
     });
     // Los que han fallado se quedan a la vista.
     if (await onStart(requests, limitName(res))) keep((i) => !i.found);

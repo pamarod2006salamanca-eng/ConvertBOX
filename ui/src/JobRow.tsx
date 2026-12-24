@@ -1,8 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
+import { Next, type Place } from "./Next";
 import { api, basename, seconds, type Job } from "./api";
 
 /** Un trabajo en marcha o terminado, con la flecha como barra de progreso. */
-export function JobRow({ title, tip, detail, job, onCancel, onRetry, onRemove, onError, children }: {
+export function JobRow({ title, tip, detail, job, onCancel, onRetry, onRemove, onError, from, children }: {
   title: string;
   tip?: string;
   detail: string;
@@ -11,6 +12,8 @@ export function JobRow({ title, tip, detail, job, onCancel, onRetry, onRemove, o
   onRetry: () => void;
   onRemove: () => void;
   onError: (message: string) => void;
+  /** Sección en la que está, que no se ofrece para seguir. */
+  from?: Place;
   /** Acciones de más para cuando termina bien. */
   children?: ReactNode;
 }) {
@@ -33,6 +36,7 @@ export function JobRow({ title, tip, detail, job, onCancel, onRetry, onRemove, o
         {job.state === "done" && (
           <>
             {children}
+            <Next paths={job.outputs} from={from} />
             <button
               className="link"
               onClick={() => api.reveal(job.outputs[0]).catch(() => onError(`«${basename(job.outputs[0])}» ya no está donde se guardó.`))}

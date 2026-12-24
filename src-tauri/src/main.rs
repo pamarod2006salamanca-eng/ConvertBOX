@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clipboard;
 mod history;
 #[cfg(target_os = "macos")]
 mod menu;
@@ -246,6 +247,23 @@ async fn edit_run(
         .collect())
 }
 
+/// Un solo trabajo: une los archivos en el orden recibido.
+#[tauri::command]
+async fn edit_join(
+    requests: Vec<edit::Request>,
+    out_dir: Option<PathBuf>,
+    queue: State<'_, Queue>,
+    pending: State<'_, Pending>,
+) -> Result<u64, String> {
+    let input = requests.first().map(|r| r.path.clone()).ok_or("Elige al menos dos archivos.")?;
+    let mut pending = pending.lock().unwrap();
+    let dir = out_dir.or_else(|| input.parent().map(Into::into)).unwrap_or_default();
+    let converter = queue.converter().clone();
+    let id = queue.spawn(move |ctx| async move { edit::join(&converter, &requests, &dir, &ctx).await });
+    pending.insert(id, Started { input, title: None, to: "Unir vídeos o audios".into() });
+    Ok(id)
+}
+
 #[tauri::command]
 fn ai_status(ai: State<'_, Arc<Ai>>) -> ai::Status {
     ai.status()
@@ -331,6 +349,16 @@ async fn upgrade_engine(id: String, app: AppHandle) -> Result<(), String> {
     locate::upgrade(&id, &JobContext::silent(), |line| drop(app.emit("install", line)))
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Abre un resultado con su programa. Solo lo que está en el historial: la ventana
+/// no puede pedir que se abra cualquier cosa.
+#[tauri::command]
+fn open_result(path: PathBuf, history: State<'_, History>) -> Result<(), String> {
+    if !history.list().iter().any(|e| e.outputs.contains(&path)) || !path.exists() {
+        return Err("Ese archivo ya no está donde se guardó.".into());
+    }
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Abre los avisos de licencia de las piezas que lleva la app.
@@ -430,7 +458,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, ai_status, ai_download, ai_run, ai_text, reveal, show_licenses, take_opened, history, clear_history, settings, set_settings, update::version, update::check_update, update::install_update
+            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, edit_join, ai_status, ai_download, ai_run, ai_text, reveal, open_result, show_licenses, take_opened, clipboard::copied, history, clear_history, settings, set_settings, update::version, update::check_update, update::install_update
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo abrir la ventana")

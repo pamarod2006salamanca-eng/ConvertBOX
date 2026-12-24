@@ -11,7 +11,7 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use transmuta_core::{
     Error, JobContext, locate,
-    tools::download::{Downloader, Format, Preview, Request, SubtitleChoice},
+    tools::download::{Downloader, Format, Preview, Request, Section, SubtitleChoice},
 };
 
 const CAMINANDES: &str = "https://www.youtube.com/watch?v=Z4C82eyhwgU";
@@ -20,7 +20,7 @@ const CORTOS: &str = "https://www.youtube.com/playlist?list=PLa1F2ddGya_-XN7pLYT
 const LISTA: &str = "https://www.youtube.com/playlist?list=PLa1F2ddGya_8I8QCMCKlQUOQpgOga2nZ-";
 
 fn request(format: Format, res: Option<u32>) -> Request {
-    Request { url: CAMINANDES.into(), title: "Caminandes 2: ¿Gran/Dillama?".into(), item: None, format, res, subtitle: None, folder: None }
+    Request { url: CAMINANDES.into(), title: "Caminandes 2: ¿Gran/Dillama?".into(), item: None, format, res, subtitle: None, folder: None, section: None }
 }
 
 fn probe(file: &Path) -> String {
@@ -189,4 +189,53 @@ async fn varios_enlaces_a_la_vez_en_una_carpeta() {
     }
     // Sin restos ni carpetas temporales.
     assert_eq!(names(&chosen).len(), 4, "{:?}", names(&chosen));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "necesita Internet"]
+async fn solo_un_trozo() {
+    let dir = tempfile::tempdir().unwrap();
+    let downloader = Downloader::new();
+    let blender = "https://video.blender.org/videos/watch/1a45063d-669d-4390-97dd-9f09d6892f98";
+    // YouTube da solo el trozo; de otras webs se baja entero y se corta.
+    for (url, format, codec) in [
+        (CAMINANDES, Format::Mp4, "h264"),
+        (CAMINANDES, Format::M4a, "aac"),
+        (CAMINANDES, Format::Mp3, "mp3"),
+        (CAMINANDES, Format::Opus, "opus"),
+        (blender, Format::Mp4, "h264"),
+        (blender, Format::Opus, "opus"),
+    ] {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        let ctx = JobContext::new(CancellationToken::new(), move |p| log.lock().unwrap().push(p));
+        let mut r = request(format, Some(480));
+        r.url = url.into();
+        r.section = Some(Section { start: 10.5, end: 20.5 });
+        let began = std::time::Instant::now();
+        let files = downloader.download(&r, dir.path(), &ctx).await.unwrap();
+        let info = probe(&files[0]);
+        println!("{url} {format:?}: {:?} {info}", began.elapsed());
+        let seconds: f64 = info.split("format|duration=").nth(1).unwrap().trim().parse().unwrap();
+        assert!(files.len() == 1 && info.contains(codec) && (seconds - 10.0).abs() < 0.5, "{url} {format:?}: {info}");
+        assert!(files[0].file_stem().unwrap().to_string_lossy().contains(" (0.10 a 0.20)"), "{files:?}");
+        let seen = seen.lock().unwrap().clone();
+        assert!(!seen.is_empty() && seen.is_sorted(), "{seen:?}");
+    }
+    assert_eq!(names(dir.path()).len(), 6);
+
+    let ctx = JobContext::silent();
+    let stop = ctx.cancel.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        stop.cancel();
+    });
+    let mut r = request(Format::Mp4, Some(1080));
+    r.url = "https://www.youtube.com/watch?v=eRsGyueVLvQ".into();
+    r.section = Some(Section { start: 1.0, end: 880.0 });
+    let e = downloader.download(&r, dir.path(), &ctx).await.unwrap_err();
+    assert!(matches!(e, Error::Cancelled), "{e}");
+    assert_eq!(names(dir.path()).len(), 6);
+    let out = Command::new("/bin/ps").args(["-axo", "command"]).output().unwrap();
+    assert!(!String::from_utf8_lossy(&out.stdout).contains(dir.path().to_str().unwrap()), "quedan procesos vivos");
 }

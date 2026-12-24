@@ -25,19 +25,22 @@ interface Row {
   title: string;
   detail: string;
   request: EditRequest;
+  /** Todos los que se unen, en orden. */
+  join?: EditRequest[];
 }
 
 const SHAPES = [["", "Completo"], ["free", "Libre"], ["1", "Cuadrado"], ["1.7778", "16:9"], ["0.5625", "9:16"], ["1.3333", "4:3"], ["0.75", "3:4"], ["0.8", "4:5"]] as const;
 /** Al girar, un encuadre de 16:9 pasa a ser de 9:16. */
 const sideways = (shape: string) =>
   Number(shape) ? (SHAPES.find(([s]) => Math.abs(Number(s) * Number(shape) - 1) < 0.01)?.[0] ?? "free") : shape;
+const SPEEDS = [[0.5, "0,5× (lento)"], [0.75, "0,75×"], [1, "Normal"], [1.25, "1,25×"], [1.5, "1,5×"], [2, "2×"], [3, "3×"], [4, "4×"]] as const;
 const SIDES = {
   video: [[3840, "4K"], [1920, "1080p"], [1280, "720p"], [854, "480p"], [640, "360p"]],
   image: [[4096, "4096 px"], [2048, "2048 px"], [1280, "1280 px"], [640, "640 px"]],
   gif: [[800, "800 px"], [640, "640 px"], [480, "480 px"], [320, "320 px"]],
 } as const;
 
-export function Edit({ active, enginesVersion, goToEngines }: { active: boolean; enginesVersion: number; goToEngines: () => void }) {
+export function Edit({ active, incoming, enginesVersion, goToEngines }: { active: boolean; incoming: string[]; enginesVersion: number; goToEngines: () => void }) {
   const [clips, setClips] = useState<Clip[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
@@ -52,6 +55,7 @@ export function Edit({ active, enginesVersion, goToEngines }: { active: boolean;
   const player = useRef<HTMLVideoElement>(null);
 
   const dragging = useDrop(active, (paths) => void add(paths));
+  useEffect(() => void add(incoming), [incoming]);
   useEffect(() => on<{ id: number } & Job>("job", ({ id, ...job }) => setJobs((old) => ({ ...old, [id]: job as Job }))), []);
   useEffect(
     () => void api.engines().then((all) => setMissing(all.filter((e) => !e.path && (e.id === "ffmpeg" || e.id === "imagemagick")))),
@@ -124,6 +128,12 @@ export function Edit({ active, enginesVersion, goToEngines }: { active: boolean;
     };
   }, [clip?.path, info, playable]);
 
+  // El tono no cambia, como en el resultado.
+  const speed = clip?.edits.speed ?? 1;
+  useEffect(() => {
+    if (player.current) player.current.playbackRate = speed;
+  }, [speed, clip?.path, playable]);
+
   function seek(t: number) {
     setAt(t);
     if (player.current) player.current.currentTime = t;
@@ -141,7 +151,7 @@ export function Edit({ active, enginesVersion, goToEngines }: { active: boolean;
   async function run(list: Omit<Row, "id">[]) {
     setError(null);
     try {
-      const ids = await api.editRun(list.map((r) => r.request), outDir);
+      const ids = list[0]?.join ? [await api.editJoin(list[0].join, outDir)] : await api.editRun(list.map((r) => r.request), outDir);
       setRows((old) => [...list.map((r, n) => ({ ...r, id: ids[n] })), ...old]);
       return true;
     } catch (e) {
@@ -158,6 +168,24 @@ export function Edit({ active, enginesVersion, goToEngines }: { active: boolean;
     })));
     if (started) setClips((old) => old.map((c) => ({ ...c, saved: pending.find((p) => p.path === c.path)?.edits ?? c.saved })));
   };
+  const request = (c: Clip): EditRequest => ({ path: c.path, edits: effective(c.edits, c.info!) });
+  // Se unen todos, si son vídeos o si son audios.
+  const kind = clips[0]?.info?.kind;
+  const joinable = clips.length > 1 && (kind === "video" || kind === "audio") && clips.every((c) => c.info?.kind === kind && !(kind === "video" && c.edits.gif));
+  const join = () => {
+    player.current?.pause();
+    const list = clips.map(request);
+    void run([{ title: clips[0].name, detail: `Unir ${clips.length} ${kind === "video" ? "vídeos" : "audios"}`, request: list[0], join: list }]);
+  };
+  const move = (c: Clip, by: 1 | -1) =>
+    setClips((old) => {
+      const next = [...old];
+      const from = next.findIndex((o) => o.path === c.path);
+      const to = from + by;
+      if (to < 0 || to >= next.length) return old;
+      [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
   // En otra carpeta sí se puede guardar lo mismo otra vez.
   const saveIn = (dir: string | null) => {
     setOutDir(dir);
@@ -172,7 +200,7 @@ export function Edit({ active, enginesVersion, goToEngines }: { active: boolean;
       <button className={`empty ${dragging ? "over" : ""}`} onClick={async () => add(await api.pickFiles())}>
         <strong>{dragging ? "Suéltalos aquí" : "Arrastra un vídeo, un audio o una foto"}</strong>
         <span>o haz clic para elegirlo</span>
-        <small>Recortar, girar, encuadrar, reducir, crear un GIF, ajustar el volumen o quitar metadatos. El original no se modifica.</small>
+        <small>Recortar, girar, encuadrar, reducir, crear un GIF, cambiar la velocidad, unir varios, ajustar el volumen o quitar metadatos. El original no se modifica.</small>
       </button>
     );
   }
@@ -195,6 +223,7 @@ export function Edit({ active, enginesVersion, goToEngines }: { active: boolean;
         <ul className="files downloads results" aria-label="Resultados">
           {rows.map((r) => (
             <JobRow
+              from="edit"
               key={r.id}
               title={r.title}
               tip={r.request.path}
@@ -221,10 +250,12 @@ export function Edit({ active, enginesVersion, goToEngines }: { active: boolean;
 
       {clips.length > 1 && (
         <ul className="clips" aria-label="Archivos">
-          {clips.map((c) => (
+          {clips.map((c, n) => (
             <li key={c.path} className={c === clip ? "picked" : ""}>
+              {joinable && c === clip && n > 0 && <button className="remove" aria-label={`Poner antes ${c.name}`} title="Poner antes" onClick={() => move(c, -1)}>←</button>}
               <button className="pick" aria-pressed={c === clip} title={c.path} onClick={() => setCurrent(c.path)}>{c.name}</button>
               {isPending(c) && <i title="Con cambios sin guardar" />}
+              {joinable && c === clip && n < clips.length - 1 && <button className="remove" aria-label={`Poner después ${c.name}`} title="Poner después" onClick={() => move(c, 1)}>→</button>}
               <button className="remove" aria-label={`Quitar ${c.name}`} onClick={() => setClips((old) => old.filter((o) => o !== c))}>✕</button>
             </li>
           ))}
@@ -302,6 +333,11 @@ export function Edit({ active, enginesVersion, goToEngines }: { active: boolean;
           {outDir && <button className="quiet" onClick={() => saveIn(null)} aria-label="Volver a la misma carpeta">✕</button>}
         </label>
         <span className="spacer" />
+        {joinable && (
+          <button className="secondary" title="En el orden de arriba, con los cambios de cada uno" onClick={join}>
+            Unir {clips.length} {kind === "video" ? "vídeos" : "audios"}
+          </button>
+        )}
         <button className="primary" disabled={!pending.length} onClick={save}>
           {pending.length > 1 ? `Guardar ${pending.length} copias` : "Guardar copia"}
         </button>
@@ -325,7 +361,7 @@ function Panel({ clip, info, edit, onShape, onTurn, onReset, onShare }: {
   const done = changes(e, info);
   const [w, h] = finalSize(real, info);
   const sides = SIDES[e.gif ? "gif" : info.kind === "video" ? "video" : "image"];
-  const redraws = real.crop || real.maxSide || real.mirror || real.gif || real.maxBytes || (real.turn && !["mp4", "mov"].includes(clip.format));
+  const redraws = real.crop || real.maxSide || real.mirror || real.gif || real.maxBytes || real.speed !== 1 || (real.turn && !["mp4", "mov"].includes(clip.format));
   return (
     <aside aria-label="Cambios">
       {info.kind !== "audio" && (
@@ -377,6 +413,14 @@ function Panel({ clip, info, edit, onShape, onTurn, onReset, onShare }: {
           </select>
         </label>
       )}
+      {info.kind !== "image" && (
+        <label>
+          Velocidad
+          <select value={e.speed} onChange={(x) => edit({ speed: Number(x.target.value) })}>
+            {SPEEDS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+      )}
       {!e.gif && !info.animated && (
         <label>
           Peso máximo
@@ -408,7 +452,7 @@ function Panel({ clip, info, edit, onShape, onTurn, onReset, onShare }: {
       )}
       <dl>
         {info.kind !== "audio" && <><dt>Medidas</dt><dd>{w} × {h}</dd></>}
-        {info.kind !== "image" && info.duration !== null && <><dt>Duración</dt><dd>{stamp((real.end ?? info.duration) - (real.start ?? 0))}</dd></>}
+        {info.kind !== "image" && info.duration !== null && <><dt>Duración</dt><dd>{stamp(((real.end ?? info.duration) - (real.start ?? 0)) / real.speed)}</dd></>}
         <dt>Original</dt><dd>{bytes(clip.size)}</dd>
       </dl>
       <div className="more">

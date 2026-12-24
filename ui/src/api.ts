@@ -79,6 +79,8 @@ export interface DownloadRequest {
   res: number | null;
   subtitle: { code: string; auto: boolean } | null;
   folder: string | null;
+  /** Solo este trozo, en segundos. Sin él, el vídeo entero. */
+  section: { start: number; end: number } | null;
 }
 export interface PdfSource {
   path: string;
@@ -130,6 +132,8 @@ export interface Edits {
   crop: Crop | null;
   maxSide: number | null;
   sound: "keep" | "level" | "mute";
+  /** 1 es la original; 2, el doble de rápido. */
+  speed: number;
   maxBytes: number | null;
   gif: number | null;
   clean: boolean;
@@ -143,7 +147,11 @@ export type AiAction =
   | { tool: "transcribe"; language: string; formats: ("txt" | "srt" | "vtt")[] }
   /** Sin `file`, los subtítulos salen de transcribir la voz. */
   | { tool: "subtitle"; language: string; burn: boolean; file: string | null }
-  | { tool: "background"; mode: "fast" | "best"; format: "png" | "webp" };
+  /** Lee el texto de una imagen. */
+  | { tool: "text" }
+  | { tool: "background"; mode: "fast" | "best"; format: "png" | "webp" | "jpg"; backdrop: Backdrop };
+/** Lo que se pone detrás. El color es «#rrggbb». */
+export type Backdrop = { kind: "none" } | { kind: "blur" } | { kind: "color"; color: string } | { kind: "image"; path: string };
 export interface AiRequest {
   path: string;
   action: AiAction;
@@ -193,6 +201,8 @@ export const api = {
   editPreview: (path: string, at: number) => invoke<string>("edit_preview", { path, at }),
   editStrip: (path: string, count: number) => invoke<string[]>("edit_strip", { path, count }),
   editRun: (requests: EditRequest[], outDir: string | null) => invoke<number[]>("edit_run", { requests, outDir }),
+  /** Une los archivos en ese orden, con los cambios de cada uno ya aplicados. */
+  editJoin: (requests: EditRequest[], outDir: string | null) => invoke<number>("edit_join", { requests, outDir }),
   aiStatus: () => invoke<AiStatus>("ai_status"),
   /** Devuelve un trabajo, que avisa de su avance como los demás. */
   aiDownload: (id: string) => invoke<number>("ai_download", { id }),
@@ -202,6 +212,10 @@ export const api = {
   fileUrl: (path: string) => convertFileSrc(path),
   reveal: (path: string) => invoke<void>("reveal", { path }),
   showLicenses: () => invoke<void>("show_licenses"),
+  /** Lo que hay en el portapapeles. Solo se pide al pulsar ⌘V. */
+  copied: () => invoke<{ files: string[]; text: string | null }>("copied"),
+  /** Abre un resultado del historial con su programa. */
+  openResult: (path: string) => invoke<void>("open_result", { path }),
   takeOpened: () => invoke<string[]>("take_opened"),
   history: () => invoke<HistoryEntry[]>("history"),
   clearHistory: () => invoke<void>("clear_history"),

@@ -1,13 +1,13 @@
 //! Descargas por enlace con yt-dlp. Sin cuentas, sin cookies y sin saltar DRM.
 
-use crate::{Error, JobContext, Result, locate, output, runner};
+use crate::{Error, JobContext, Result, convert::Converter, locate, output, runner, tools::edit};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tokio::{process::Command, sync::Semaphore};
@@ -21,6 +21,9 @@ const AT_ONCE: usize = 3;
 const FRESH: Duration = Duration::from_secs(3600);
 /// Contenedores que hay que convertir para que salga un MP4 que se abra.
 const NOT_FOR_MP4: [&str; 7] = ["webm", "ogv", "ogg", "avi", "wmv", "mpg", "mpeg"];
+
+/// YouTube frena las lecturas largas: por partes de 10 MB va veinte veces más rápido.
+const CHUNKED: &str = "ffmpeg_i:-request_size 10485760";
 
 /// Lo que se sabe de un enlace antes de descargar nada.
 #[derive(Debug, Clone, Serialize)]
@@ -92,6 +95,35 @@ pub struct Request {
     /// Subcarpeta para los vídeos de una lista.
     #[serde(default)]
     pub folder: Option<String>,
+    /// Solo este trozo. Sin indicar, el vídeo entero.
+    #[serde(default)]
+    pub section: Option<Section>,
+}
+
+/// En segundos desde el principio.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct Section {
+    pub start: f64,
+    pub end: f64,
+}
+
+impl Section {
+    fn check(&self) -> Result<()> {
+        if !self.start.is_finite() || !self.end.is_finite() || self.start < 0.0 || self.end - self.start < 0.5 {
+            return Err(Error::Invalid("El trozo no es válido: tiene que acabar al menos medio segundo después de empezar.".into()));
+        }
+        Ok(())
+    }
+
+    /// « (1.05 a 2.30)»: los dos puntos no valen en un nombre de archivo.
+    fn suffix(&self) -> String {
+        let clock = |s: f64| {
+            let s = s as u64;
+            let (h, m, s) = (s / 3600, s / 60 % 60, s % 60);
+            if h > 0 { format!("{h}.{m:02}.{s:02}") } else { format!("{m}.{s:02}") }
+        };
+        format!(" ({} a {})", clock(self.start), clock(self.end))
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -140,6 +172,12 @@ impl Downloader {
 
     pub async fn download(&self, request: &Request, out_dir: &Path, ctx: &JobContext) -> Result<Vec<PathBuf>> {
         let url = check_link(&request.url)?;
+        if let Some(section) = &request.section {
+            section.check()?;
+            if request.subtitle.is_some() {
+                return Err(Error::Invalid("Un trozo solo se puede descargar sin subtítulos.".into()));
+            }
+        }
         let _slot = tokio::select! {
             slot = self.slots.acquire() => slot.expect("el semáforo no se cierra"),
             _ = ctx.cancel.cancelled() => return Err(Error::Cancelled),
@@ -166,8 +204,13 @@ impl Downloader {
             };
             codec = codec_for(&info, request.res);
         }
+        // Bajar solo el trozo es exacto y rápido en YouTube. En otras webs puede
+        // empezar antes de lo pedido: se baja entero y se corta después.
+        let direct = request.section.is_some() && is_youtube(&url) && reads_in_chunks(ctx).await?;
+        let cut = request.section.filter(|_| !direct);
+        let share = if cut.is_some() { 0.8 } else { 1.0 };
         let mut cmd = command()?;
-        cmd.args(options(request, codec)).arg("--paths").arg(work.path());
+        cmd.args(options(request, codec, direct)).arg("--paths").arg(work.path());
         match (known, request.item) {
             (Some(json), None) => {
                 let file = work.path().join("info.json");
@@ -181,10 +224,10 @@ impl Downloader {
                 cmd.args(["--no-playlist", "--", &url]);
             }
         }
-        let mut progress = Progress::default();
+        let mut progress = Progress { seconds: request.section.filter(|_| direct).map(|s| s.end - s.start), ..Default::default() };
         run(cmd, ctx, |line| {
             if let Some(p) = progress.update(line) {
-                ctx.progress(p);
+                ctx.progress(p * share);
             }
         })
         .await?;
@@ -199,7 +242,15 @@ impl Downloader {
         if files.first().is_none_or(|(_, ext)| ext.ends_with("srt")) {
             return Err(Error::engine(NAME, "no se descargó ningún archivo."));
         }
-        let files = output::place_together(&files, &out_dir, &output::file_name(&request.title))?;
+        if let Some(Section { start, end }) = cut {
+            let parent = ctx.clone();
+            let ctx = JobContext::new(ctx.cancel.clone(), move |p| parent.progress(share + p * (1.0 - share)));
+            let edits = edit::Edits { start: Some(start), end: Some(end), ..Default::default() };
+            let whole = edit::Request { path: files[0].0.clone(), edits };
+            files[0].0 = edit::run(&Arc::new(Converter::default()), &whole, work.path(), &ctx).await?.remove(0);
+        }
+        let name = output::file_name(&request.title) + &request.section.map(|s| s.suffix()).unwrap_or_default();
+        let files = output::place_together(&files, &out_dir, &name)?;
         // Ocupa cerca de 1 MB por vídeo y ya no hace falta.
         self.known.lock().unwrap().remove(&url);
         Ok(files)
@@ -220,6 +271,17 @@ fn check_link(link: &str) -> Result<String> {
         return Err(Error::Invalid("El enlace lleva un usuario o una contraseña, y ConvertBOX no usa cuentas.".into()));
     }
     Ok(url.into())
+}
+
+fn is_youtube(url: &str) -> bool {
+    let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
+    ["youtube.com", "youtu.be"].iter().any(|site| host == *site || host.ends_with(&format!(".{site}")))
+}
+
+/// Solo un FFmpeg reciente sabe leer por partes.
+async fn reads_in_chunks(ctx: &JobContext) -> Result<bool> {
+    let help = runner::capture("FFmpeg", &locate::require("ffmpeg", "ffmpeg")?, &["-hide_banner", "-h", "protocol=http"], ctx).await?;
+    Ok(help.contains(" -request_size"))
 }
 
 fn command() -> Result<Command> {
@@ -256,11 +318,20 @@ async fn run(cmd: Command, ctx: &JobContext, on_line: impl FnMut(&str) + Send) -
     })
 }
 
-fn options(request: &Request, codec: Option<&str>) -> Vec<String> {
+/// Con `direct`, FFmpeg lee del sitio solo el trozo pedido.
+fn options(request: &Request, codec: Option<&str>, direct: bool) -> Vec<String> {
     let mut a: Vec<String> = Vec::new();
     let mut add = |items: &[&str]| a.extend(items.iter().map(|s| s.to_string()));
     add(&["--output", "video.%(ext)s", "--no-warnings", "--embed-metadata", "--concurrent-fragments", "4"]);
-    add(&["--print", "before_dl:TOTAL %(filesize_approx)s", "--progress", "--newline", "--progress-template"]);
+    let section = request.section.filter(|_| direct);
+    if let Some(Section { start, end }) = section {
+        // Los capítulos seguirían contando desde el principio del vídeo.
+        add(&["--download-sections", &format!("*{start:.3}-{end:.3}"), "--no-embed-chapters"]);
+        add(&["--downloader-args", CHUNKED, "--downloader-args", "ffmpeg_o:-progress pipe:1 -nostats"]);
+    }
+    // El tamaño que se conoce es el del vídeo entero.
+    let total = if direct { "before_dl:TOTAL NA" } else { "before_dl:TOTAL %(filesize_approx)s" };
+    add(&["--print", total, "--progress", "--newline", "--progress-template"]);
     add(&["download:BYTES %(info.format_id)s %(progress.downloaded_bytes)s %(progress.total_bytes,progress.total_bytes_estimate)s"]);
     let audio = |format: &'static str, source: &'static str| {
         ["--format", source, "--extract-audio", "--audio-format", format, "--audio-quality", "2", "--embed-thumbnail", "--convert-thumbnails", "jpg"]
@@ -290,6 +361,9 @@ fn options(request: &Request, codec: Option<&str>) -> Vec<String> {
             }
         }
         Format::M4a => add(&audio("m4a", "ba[ext=m4a]/ba/b")),
+        // Un trozo solo empieza en su punto exacto si sale de un M4A.
+        Format::Mp3 if direct => add(&audio("mp3", "ba[ext=m4a]/ba/b")),
+        Format::Opus if direct => add(&audio("opus", "ba[ext=m4a]/ba/b")),
         Format::Mp3 => add(&audio("mp3", "ba/b")),
         Format::Opus => add(&audio("opus", "ba[acodec=opus]/ba/b")),
     }
@@ -305,6 +379,8 @@ fn regex_escape(code: &str) -> String {
 #[derive(Default)]
 struct Progress {
     total: Option<f64>,
+    /// Lo que dura el trozo, si FFmpeg baja solo eso.
+    seconds: Option<f64>,
     /// Bytes de cada pista: recibidos y esperados.
     tracks: BTreeMap<String, (f64, f64)>,
     last: f32,
@@ -312,6 +388,11 @@ struct Progress {
 
 impl Progress {
     fn update(&mut self, line: &str) -> Option<f32> {
+        if let Some(done) = line.strip_prefix("out_time_us=") {
+            let done: f64 = done.parse().ok()?;
+            self.last = self.last.max((done / 1e6 / self.seconds?).min(0.99) as f32);
+            return Some(self.last);
+        }
         let mut words = line.split_whitespace();
         match words.next()? {
             "TOTAL" => {
@@ -542,7 +623,7 @@ mod tests {
     use serde_json::json;
 
     fn request(format: Format, res: Option<u32>) -> Request {
-        Request { url: String::new(), title: String::new(), item: None, format, res, subtitle: None, folder: None }
+        Request { url: String::new(), title: String::new(), item: None, format, res, subtitle: None, folder: None, section: None }
     }
 
     #[test]
@@ -556,12 +637,42 @@ mod tests {
 
     #[test]
     fn hasta_1080_prefiere_lo_que_se_abre_en_todas_partes() {
-        assert!(options(&request(Format::Mp4, Some(1080)), None).contains(&"res:1080,vcodec:h264".into()));
-        assert!(options(&request(Format::Mp4, Some(2160)), None).contains(&"res:2160,vcodec:av01".into()));
+        assert!(options(&request(Format::Mp4, Some(1080)), None, false).contains(&"res:1080,vcodec:h264".into()));
+        assert!(options(&request(Format::Mp4, Some(2160)), None, false).contains(&"res:2160,vcodec:av01".into()));
         let mut r = request(Format::Mp4, None);
         r.subtitle = Some(SubtitleChoice { code: "es.*".into(), auto: true });
-        let a = options(&r, None);
+        let a = options(&r, None, false);
         assert!(a.contains(&"--write-auto-subs".into()) && a.contains(&r"es\.\*".into()));
+    }
+
+    #[test]
+    fn un_trozo_se_comprueba_y_da_nombre() {
+        let section = |start, end| Section { start, end };
+        for (start, end) in [(-1.0, 5.0), (5.0, 5.4), (9.0, 3.0), (f64::NAN, 5.0), (0.0, f64::INFINITY)] {
+            assert!(section(start, end).check().is_err(), "{start} a {end}");
+        }
+        assert!(section(0.0, 0.5).check().is_ok());
+        assert_eq!(section(65.0, 150.9).suffix(), " (1.05 a 2.30)");
+        assert_eq!(section(0.0, 3723.0).suffix(), " (0.00 a 1.02.03)");
+
+        let mut r = request(Format::Mp3, None);
+        r.section = Some(section(65.5, 150.0));
+        assert!(!options(&r, None, false).contains(&"--download-sections".into()));
+        let a = options(&r, None, true);
+        assert!(a.contains(&"*65.500-150.000".into()) && a.contains(&"ba[ext=m4a]/ba/b".into()) && a.contains(&"before_dl:TOTAL NA".into()));
+
+        assert!(is_youtube("https://www.youtube.com/watch?v=a") && is_youtube("https://youtu.be/a"));
+        assert!(!is_youtube("https://noyoutube.com/a") && !is_youtube("https://vimeo.com/youtube.com"));
+    }
+
+    #[test]
+    fn el_progreso_de_un_trozo_va_por_tiempo() {
+        let mut p = Progress { seconds: Some(10.0), ..Default::default() };
+        assert_eq!(p.update("TOTAL NA"), None);
+        assert_eq!(p.update("out_time_us=N/A"), None);
+        assert_eq!(p.update("out_time_us=5000000"), Some(0.5));
+        assert_eq!(p.update("out_time_us=10018821"), Some(0.99));
+        assert_eq!(Progress::default().update("out_time_us=5"), None);
     }
 
     #[test]

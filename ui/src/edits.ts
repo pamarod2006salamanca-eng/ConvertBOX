@@ -2,7 +2,7 @@ import type { Crop, Edits, MediaInfo } from "./api";
 
 export const NONE: Edits = {
   start: null, end: null, lossless: false, turn: 0, mirror: false, crop: null, maxSide: null,
-  sound: "keep", maxBytes: null, gif: null, clean: false, quality: "fast",
+  sound: "keep", speed: 1, maxBytes: null, gif: null, clean: false, quality: "fast",
 };
 
 const whole = (c: Crop | null) => !c || (c.w > 0.998 && c.h > 0.998);
@@ -17,6 +17,7 @@ export function effective(e: Edits, info: MediaInfo): Edits {
     start: e.start && e.start > 0.02 ? e.start : null,
     end: e.end !== null && info.duration !== null && e.end < info.duration - 0.02 ? e.end : null,
     gif,
+    speed: info.kind === "image" ? 1 : e.speed,
     sound: gif || !info.sound ? "keep" : e.sound,
     maxBytes: gif || info.animated ? null : e.maxBytes,
   };
@@ -31,6 +32,7 @@ export function changes(e: Edits, info: MediaInfo): string[] {
     x.crop && "Encuadrar",
     x.gif && "GIF",
     x.maxSide && !x.gif && "Tamaño",
+    x.speed !== 1 && "Velocidad",
     x.sound === "level" && "Volumen",
     x.sound === "mute" && "Sin sonido",
     x.maxBytes && "Peso máximo",

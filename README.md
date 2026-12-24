@@ -7,10 +7,13 @@
 
 ## Qué hace
 
-- **Conversor**: vídeo, audio, imágenes, documentos, libros, datos y comprimidos. También recorta, gira, reduce y crea GIF.
-- **YouTube**: guarda vídeo o audio desde un enlace, de YouTube y de otras webs, con la calidad y los subtítulos que elijas. También varios enlaces a la vez, en la carpeta que quieras.
+- **Conversor**: vídeo, audio, imágenes, documentos, libros, datos y comprimidos.
+- **Editar**: recorta, gira, reduce, cambia la velocidad, une varios vídeos o audios y crea GIF.
+- **YouTube**: guarda vídeo o audio desde un enlace, de YouTube y de otras webs, con la calidad y los subtítulos que elijas. También solo un trozo, o varios enlaces a la vez en la carpeta que quieras.
 - **Edición PDF**: unir, organizar, dividir, comprimir, proteger, pasar a imágenes y reconocer texto escaneado.
-- **IA**: transcribe audio, pone subtítulos y quita fondos.
+- **IA**: transcribe audio, pone subtítulos, saca el texto de una foto y quita o cambia fondos.
+
+Cada resultado se puede mandar a otra sección con «Seguir con…», y todo queda en el Historial. Con ⌘V se pega un enlace o un archivo en cualquier parte.
 
 Los originales no se modifican y tus archivos no salen del equipo. Solo usan Internet las descargas, la instalación de motores, los modelos de IA la primera vez y la búsqueda de versiones nuevas, que se puede apagar en Ajustes.
 
