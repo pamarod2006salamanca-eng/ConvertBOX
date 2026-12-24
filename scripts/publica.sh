@@ -18,6 +18,7 @@ gh auth status >/dev/null 2>&1 || falla "Entra antes en GitHub con: gh auth logi
 # El número está en Cargo.toml; package.json lo repite.
 sed -i '' "s/^version = \".*\"/version = \"$version\"/" Cargo.toml
 npm version "$version" --no-git-tag-version --allow-same-version >/dev/null
+cargo update --quiet --workspace --offline # apunta el número nuevo en Cargo.lock y nada más
 npm ci --silent
 python3 scripts/motores/motores.py
 fuentes="target/publicar/$(python3 scripts/motores/motores.py --nombre-fuentes)"
