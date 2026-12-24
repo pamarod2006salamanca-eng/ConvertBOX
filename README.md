@@ -26,7 +26,7 @@ Parte del trabajo lo hacen programas libres, como FFmpeg o LibreOffice. Si te fa
 
 ## Actualizar
 
-Cuando hay una versión nueva, aparece un aviso en el panel. También puedes buscarla en **Ajustes → Buscar actualizaciones**. Se conservan los ajustes, el historial y los modelos.
+Cuando hay una versión nueva, aparece un aviso en el panel. También puedes buscarla en **Ajustes → Buscar actualizaciones** en el panel de la aplicación. Se conservan los ajustes, el historial y los modelos.
 
 ## Uso de las descargas
 
