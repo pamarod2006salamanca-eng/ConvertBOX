@@ -36,7 +36,16 @@ export interface Engine {
   id: string;
   label: string;
   purpose: string;
+  /** Nulo si no está. */
   path: string | null;
+  /** Va dentro de la app. */
+  included: boolean;
+  /** Se ha activado desde la app, y se puede quitar. */
+  own: boolean;
+  version: string | null;
+  /** Bytes que se descargan al activarlo, y los que ocupa después. */
+  download: number;
+  disk: number;
 }
 export interface VideoQuality {
   res: number;
@@ -190,8 +199,13 @@ export const api = {
   pickFiles: () => invoke<string[]>("pick_files"),
   pickFolder: () => invoke<string | null>("pick_folder"),
   engines: () => invoke<Engine[]>("engines"),
-  installEngine: (id: string) => invoke<void>("install_engine", { id }),
-  upgradeEngine: (id: string) => invoke<void>("upgrade_engine", { id }),
+  /** Devuelve un trabajo, que avisa de su avance como los demás. */
+  activateEngine: (id: string) => invoke<number>("activate_engine", { id }),
+  removeEngine: (id: string) => invoke<void>("remove_engine", { id }),
+  freeSpace: (engines: boolean, models: boolean) => invoke<void>("free_space", { engines, models }),
+  uninstallInfo: () => invoke<{ bytes: number; app: string }>("uninstall_info"),
+  /** Cierra la app y la borra, con todo lo que ha guardado. */
+  uninstall: () => invoke<void>("uninstall"),
   previewLink: (url: string, wholeList: boolean) => invoke<Preview>("preview_link", { url, wholeList }),
   downloadLinks: (requests: DownloadRequest[], outDir: string | null) => invoke<number[]>("download_links", { requests, outDir }),
   pdfInfo: (source: PdfSource) => invoke<PdfInfo>("pdf_info", { source }),

@@ -1,0 +1,891 @@
+{
+ "formulas": {
+  "aom": {
+   "version": "3.15.3",
+   "licencia": "BSD-2-Clause",
+   "web": "https://aomedia.googlesource.com/aom",
+   "url": "https://ghcr.io/v2/homebrew/core/aom/blobs/sha256:39acbc6e2fc0c0e02623a314fc1247153288cd4c30d8945e45e4629da963f784",
+   "sha256": "39acbc6e2fc0c0e02623a314fc1247153288cd4c30d8945e45e4629da963f784",
+   "fuente": {
+    "url": "https://aomedia.googlesource.com/aom.git",
+    "sha256": null,
+    "revision": "b141d9c45db236335351c8a4b2a14b3ade27c937"
+   }
+  },
+  "brotli": {
+   "version": "1.2.1",
+   "licencia": "MIT",
+   "web": "https://github.com/google/brotli",
+   "url": "https://ghcr.io/v2/homebrew/core/brotli/blobs/sha256:7b92f3978056e44ac3f4bb6f5fc1ec31278a6b5972706236e8988e7c255cb3d4",
+   "sha256": "7b92f3978056e44ac3f4bb6f5fc1ec31278a6b5972706236e8988e7c255cb3d4",
+   "fuente": {
+    "url": "https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz",
+    "sha256": "98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f",
+    "revision": null
+   }
+  },
+  "ca-certificates": {
+   "version": "2026-12-03",
+   "licencia": "MPL-2.0",
+   "web": "https://curl.se/docs/caextract.html",
+   "url": "https://ghcr.io/v2/homebrew/core/ca-certificates/blobs/sha256:e1aab6afe1de59785c1f8ae904b26146abab439ff21954bc3bca35002c5b2eac",
+   "sha256": "e1aab6afe1de59785c1f8ae904b26146abab439ff21954bc3bca35002c5b2eac",
+   "fuente": {
+    "url": "https://curl.se/ca/cacert-2026-12-03.pem",
+    "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12",
+    "revision": null
+   }
+  },
+  "cairo": {
+   "version": "1.18.6",
+   "licencia": "LGPL-2.1-only OR MPL-1.1",
+   "web": "https://cairographics.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/cairo/blobs/sha256:2eb1ea8f47088a4bddf68c052eef3ef5e52a5bc1369118d432db6bea2e363853",
+   "sha256": "2eb1ea8f47088a4bddf68c052eef3ef5e52a5bc1369118d432db6bea2e363853",
+   "fuente": {
+    "url": "https://cairographics.org/releases/cairo-1.18.6.tar.xz",
+    "sha256": "1c767308174337a74694da0f3ec069c271452163a1ef4540964c50c301f157d4",
+    "revision": null
+   }
+  },
+  "dav1d": {
+   "version": "1.5.5",
+   "licencia": "BSD-2-Clause",
+   "web": "https://code.videolan.org/videolan/dav1d",
+   "url": "https://ghcr.io/v2/homebrew/core/dav1d/blobs/sha256:fb6c682102acf636d05f80ce535e9dbc3963d3940051c27fb1c51dd526b4a125",
+   "sha256": "fb6c682102acf636d05f80ce535e9dbc3963d3940051c27fb1c51dd526b4a125",
+   "fuente": {
+    "url": "https://code.videolan.org/videolan/dav1d/-/archive/1.5.5/dav1d-1.5.5.tar.bz2",
+    "sha256": "afc5378daba30eafd11d7b4f0ec863270d7b175f38393a2e1e0ff76f3a45c8b9",
+    "revision": null
+   }
+  },
+  "fontconfig": {
+   "version": "2.18.4",
+   "licencia": "HPND-sell-variant AND Unicode-3.0 AND MIT-Modern-Variant AND MIT AND LicenseRef-Homebrew-public-domain",
+   "web": "https://wiki.freedesktop.org/www/Software/fontconfig/",
+   "url": "https://ghcr.io/v2/homebrew/core/fontconfig/blobs/sha256:cec32d9ebf57d27a1c7e7b306d6fa3fdbbaeccfeec06d14ab5a6d46662b1820b",
+   "sha256": "cec32d9ebf57d27a1c7e7b306d6fa3fdbbaeccfeec06d14ab5a6d46662b1820b",
+   "fuente": {
+    "url": "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/archive/2.18.4/fontconfig-2.18.4.tar.gz",
+    "sha256": "cecf4125622ed674d5630b6deaeff43e3695afe197bdcc560363a1820d858112",
+    "revision": null
+   }
+  },
+  "freetype": {
+   "version": "2.15.0",
+   "licencia": "FTL",
+   "web": "https://www.freetype.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/freetype/blobs/sha256:74ee3577ff475f019e379070f89dca205e9d90742fe18623722ea455482a4d05",
+   "sha256": "74ee3577ff475f019e379070f89dca205e9d90742fe18623722ea455482a4d05",
+   "fuente": {
+    "url": "https://downloads.sourceforge.net/project/freetype/freetype2/2.15.0/freetype-2.15.0.tar.xz",
+    "sha256": "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5",
+    "revision": null
+   }
+  },
+  "fribidi": {
+   "version": "1.0.18",
+   "licencia": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+   "web": "https://github.com/fribidi/fribidi",
+   "url": "https://ghcr.io/v2/homebrew/core/fribidi/blobs/sha256:a6b2601a1cfa7c14ecc0b98a2018a5ec1b11a8ca939918442b770964abf601ca",
+   "sha256": "a6b2601a1cfa7c14ecc0b98a2018a5ec1b11a8ca939918442b770964abf601ca",
+   "fuente": {
+    "url": "https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz",
+    "sha256": "1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f",
+    "revision": null
+   }
+  },
+  "gdk-pixbuf": {
+   "version": "2.44.8",
+   "licencia": "LGPL-2.1-or-later",
+   "web": "https://gtk.org",
+   "url": "https://ghcr.io/v2/homebrew/core/gdk-pixbuf/blobs/sha256:78528797c7e12036f457417018122651f151ad84e40e5a94dab06ab4c928ab90",
+   "sha256": "78528797c7e12036f457417018122651f151ad84e40e5a94dab06ab4c928ab90",
+   "fuente": {
+    "url": "https://download.gnome.org/sources/gdk-pixbuf/2.44/gdk-pixbuf-2.44.8.tar.xz",
+    "sha256": "919f529512961a12e81cd4b4b466a48c3933469e7f9a310c6513cd4fb252ba3c",
+    "revision": null
+   }
+  },
+  "gettext": {
+   "version": "1.0",
+   "licencia": "GPL-3.0-or-later AND LGPL-2.1-or-later",
+   "web": "https://www.gnu.org/software/gettext/",
+   "url": "https://ghcr.io/v2/homebrew/core/gettext/blobs/sha256:98a116d35792ccd730360ffc8c0d8fc5799b2282b96bb7696192c573f064a331",
+   "sha256": "98a116d35792ccd730360ffc8c0d8fc5799b2282b96bb7696192c573f064a331",
+   "fuente": {
+    "url": "https://ftpmirror.gnu.org/gettext/gettext-1.0.tar.gz",
+    "sha256": "85d99b79c981a404874c02e0342176cf75c7698e2b51fe41031cf6526d974f1a",
+    "revision": null
+   }
+  },
+  "ggml": {
+   "version": "1.3.0",
+   "licencia": "MIT",
+   "web": "https://github.com/ggml-org/ggml",
+   "url": "https://ghcr.io/v2/homebrew/core/ggml/blobs/sha256:5b2fe178a2385a46ee3f83fe1f09dcd387d36067b3f457f724b4e35b758791aa",
+   "sha256": "5b2fe178a2385a46ee3f83fe1f09dcd387d36067b3f457f724b4e35b758791aa",
+   "fuente": {
+    "url": "https://github.com/ggml-org/ggml/archive/refs/tags/v1.3.0.tar.gz",
+    "sha256": "23607509b44d9a6ced6f0ebfbc19505c014a47395e8edd1082b1a9fc61322832",
+    "revision": null
+   }
+  },
+  "ghostscript": {
+   "version": "10.08.1",
+   "licencia": "AGPL-3.0-or-later",
+   "web": "https://www.ghostscript.com/",
+   "url": "https://ghcr.io/v2/homebrew/core/ghostscript/blobs/sha256:64aa195ae88cb186a9a3afb5cb2c8afa56cca2115c55c6d7e2624700cca74723",
+   "sha256": "64aa195ae88cb186a9a3afb5cb2c8afa56cca2115c55c6d7e2624700cca74723",
+   "fuente": {
+    "url": "https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10081/ghostpdl-10.08.1.tar.xz",
+    "sha256": "907c16d16b29ffcc4932dc92ce11b4e792e1ff69ae492d7a1b4f86c46f7d6eb7",
+    "revision": null
+   }
+  },
+  "giflib": {
+   "version": "6.1.3",
+   "licencia": "MIT",
+   "web": "https://giflib.sourceforge.net/",
+   "url": "https://ghcr.io/v2/homebrew/core/giflib/blobs/sha256:cfd0ce71b021f10c57fe01270b77703a82c56032afd078a48d7ad48c603ae0de",
+   "sha256": "cfd0ce71b021f10c57fe01270b77703a82c56032afd078a48d7ad48c603ae0de",
+   "fuente": {
+    "url": "https://downloads.sourceforge.net/project/giflib/giflib-6.x/giflib-6.1.3.tar.gz",
+    "sha256": "b65b66b99f0424b93525f987386f22fc5efb9da2bfc92ad4a532249aaffbab0e",
+    "revision": null
+   }
+  },
+  "glib": {
+   "version": "2.90.3",
+   "licencia": "LGPL-2.1-or-later",
+   "web": "https://docs.gtk.org/glib/",
+   "url": "https://ghcr.io/v2/homebrew/core/glib/blobs/sha256:501f09d5ec7a42388a5add8e346d8d94ee160a6bcd8cc1dc18cfda7b1441d9e9",
+   "sha256": "501f09d5ec7a42388a5add8e346d8d94ee160a6bcd8cc1dc18cfda7b1441d9e9",
+   "fuente": {
+    "url": "https://download.gnome.org/sources/glib/2.90/glib-2.90.3.tar.xz",
+    "sha256": "03210c169b2e5f122fd7e12070c7423f4fbf9139cecdeb9c6a11ef4d46773574",
+    "revision": null
+   }
+  },
+  "graphite2": {
+   "version": "1.3.15",
+   "licencia": "MIT OR MPL-2.0 OR LGPL-2.1-or-later OR GPL-2.0-or-later",
+   "web": "https://graphite.sil.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/graphite2/blobs/sha256:bcbf8282acc59c6ed6a0c9a7cf076935735c21de1495bb4e22c3d6bf32f31ee0",
+   "sha256": "bcbf8282acc59c6ed6a0c9a7cf076935735c21de1495bb4e22c3d6bf32f31ee0",
+   "fuente": {
+    "url": "https://github.com/silnrsi/graphite/releases/download/1.3.15/graphite2-1.3.15.tgz",
+    "sha256": "c6bc8b4252724665297f7cad0c55897285c673f9b8e6db3522ace833593fe0b1",
+    "revision": null
+   }
+  },
+  "harfbuzz": {
+   "version": "15.2.0",
+   "licencia": "MIT",
+   "web": "https://github.com/harfbuzz/harfbuzz",
+   "url": "https://ghcr.io/v2/homebrew/core/harfbuzz/blobs/sha256:2ff0502456c4f74bed13cba420f13e25e4ddf511f91259958eeda940df48475e",
+   "sha256": "2ff0502456c4f74bed13cba420f13e25e4ddf511f91259958eeda940df48475e",
+   "fuente": {
+    "url": "https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz",
+    "sha256": "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb",
+    "revision": null
+   }
+  },
+  "icu4c@79": {
+   "version": "79.1",
+   "licencia": "Unicode-3.0",
+   "web": "https://icu.unicode.org/home",
+   "url": "https://ghcr.io/v2/homebrew/core/icu4c/79/blobs/sha256:7d05da26db392a008abe89706adcf8b089e08d3431535ac95a5c984ceda88153",
+   "sha256": "7d05da26db392a008abe89706adcf8b089e08d3431535ac95a5c984ceda88153",
+   "fuente": {
+    "url": "https://github.com/unicode-org/icu/releases/download/release-79.1/icu4c-79.1-sources.tgz",
+    "sha256": "06fa63ecb521048f8082f12ad988f6b678d90cbd88aafce24cbc94902b191d99",
+    "revision": null
+   }
+  },
+  "jbig2dec": {
+   "version": "0.20",
+   "licencia": "AGPL-3.0-or-later",
+   "web": "https://github.com/ArtifexSoftware/jbig2dec",
+   "url": "https://ghcr.io/v2/homebrew/core/jbig2dec/blobs/sha256:f581562914f78e334b62715f38a94884e133a0f5fd9f865bd51a6404250a650b",
+   "sha256": "f581562914f78e334b62715f38a94884e133a0f5fd9f865bd51a6404250a650b",
+   "fuente": {
+    "url": "https://github.com/ArtifexSoftware/jbig2dec/releases/download/0.20/jbig2dec-0.20.tar.gz",
+    "sha256": "7b63ff6470289547e7a3a0f145cb8ea6c2afffdd65645b7d87d3b7febc96fb3a",
+    "revision": null
+   }
+  },
+  "jpeg-turbo": {
+   "version": "3.2.2",
+   "licencia": "IJG AND Zlib AND BSD-3-Clause",
+   "web": "https://www.libjpeg-turbo.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/jpeg-turbo/blobs/sha256:547c7e2f314deaf41889c8f331770dc8a988a0e02f00d6f8884face966d0c1c3",
+   "sha256": "547c7e2f314deaf41889c8f331770dc8a988a0e02f00d6f8884face966d0c1c3",
+   "fuente": {
+    "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz",
+    "sha256": "6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a",
+    "revision": null
+   }
+  },
+  "json-c": {
+   "version": "0.19",
+   "licencia": "MIT",
+   "web": "https://github.com/json-c/json-c/wiki",
+   "url": "https://ghcr.io/v2/homebrew/core/json-c/blobs/sha256:5624048dbb067f1a6d3784081029c3d738edeefd57188ce6724bb93d01aa53aa",
+   "sha256": "5624048dbb067f1a6d3784081029c3d738edeefd57188ce6724bb93d01aa53aa",
+   "fuente": {
+    "url": "https://s3.amazonaws.com/json-c_releases/releases/json-c-0.19.tar.gz",
+    "sha256": "37ad0249902e301bd9052bf712e511fcc6acff4ecaad4b5900aad9ce564e26de",
+    "revision": null
+   }
+  },
+  "lame": {
+   "version": "4.1",
+   "licencia": "LGPL-2.0-or-later",
+   "web": "https://lame.sourceforge.io/",
+   "url": "https://ghcr.io/v2/homebrew/core/lame/blobs/sha256:e8734fa6582fcb12a485d7dcbdaded755d8b010d3b4b304b7ad5c3c54ad4952e",
+   "sha256": "e8734fa6582fcb12a485d7dcbdaded755d8b010d3b4b304b7ad5c3c54ad4952e",
+   "fuente": {
+    "url": "https://downloads.sourceforge.net/project/lame/lame/4.1/lame-4.1.tar.gz",
+    "sha256": "9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11",
+    "revision": null
+   }
+  },
+  "leptonica": {
+   "version": "1.87.0",
+   "licencia": "BSD-2-Clause",
+   "web": "http://www.leptonica.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/leptonica/blobs/sha256:305a35821bb0d618e614c791e7fcd9e58e92b08d5763b4b4e1dbdcf69619d034",
+   "sha256": "305a35821bb0d618e614c791e7fcd9e58e92b08d5763b4b4e1dbdcf69619d034",
+   "fuente": {
+    "url": "https://github.com/DanBloomberg/leptonica/releases/download/1.87.0/leptonica-1.87.0.tar.gz",
+    "sha256": "c73363397f96eb1295602bf44d708a994ad42046c791bf03ea0505d829bdb6a7",
+    "revision": null
+   }
+  },
+  "libarchive": {
+   "version": "3.8.12",
+   "licencia": "BSD-2-Clause",
+   "web": "https://www.libarchive.org",
+   "url": "https://ghcr.io/v2/homebrew/core/libarchive/blobs/sha256:59dd5c6f3b2a0db25c166150046d517b1c64ea8c7d46c7929a2f1b067ea6febb",
+   "sha256": "59dd5c6f3b2a0db25c166150046d517b1c64ea8c7d46c7929a2f1b067ea6febb",
+   "fuente": {
+    "url": "https://www.libarchive.org/downloads/libarchive-3.8.12.tar.xz",
+    "sha256": "eee4c0cd98fd69ca77fa1d8aaca8fc5ecbb93551f3f577ab4fa81cee86faa950",
+    "revision": null
+   }
+  },
+  "libass": {
+   "version": "0.17.5",
+   "licencia": "ISC",
+   "web": "https://github.com/libass/libass",
+   "url": "https://ghcr.io/v2/homebrew/core/libass/blobs/sha256:b893a0f114554c1b9ea3e046d8102d59c6cf98106936da144835310cab2878f3",
+   "sha256": "b893a0f114554c1b9ea3e046d8102d59c6cf98106936da144835310cab2878f3",
+   "fuente": {
+    "url": "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
+    "sha256": "2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc",
+    "revision": null
+   }
+  },
+  "libb2": {
+   "version": "0.98.1",
+   "licencia": "CC0-1.0",
+   "web": "https://blake2.net/",
+   "url": "https://ghcr.io/v2/homebrew/core/libb2/blobs/sha256:cc4304b760722128b914944f85788795f1f02de3072d1fd8e921b836b508776f",
+   "sha256": "cc4304b760722128b914944f85788795f1f02de3072d1fd8e921b836b508776f",
+   "fuente": {
+    "url": "https://github.com/BLAKE2/libb2/releases/download/v0.98.1/libb2-0.98.1.tar.gz",
+    "sha256": "53626fddce753c454a3fea581cbbc7fe9bbcf0bc70416d48fdbbf5d87ef6c72e",
+    "revision": null
+   }
+  },
+  "libdatrie": {
+   "version": "0.2.14",
+   "licencia": "LGPL-2.1-or-later",
+   "web": "https://github.com/tlwg/libdatrie",
+   "url": "https://ghcr.io/v2/homebrew/core/libdatrie/blobs/sha256:59dcf66f922dd1edaa379fb0ef30034585a7a1760ad0887c95afc0ff00ea667c",
+   "sha256": "59dcf66f922dd1edaa379fb0ef30034585a7a1760ad0887c95afc0ff00ea667c",
+   "fuente": {
+    "url": "https://github.com/tlwg/libdatrie/releases/download/v0.2.14/libdatrie-0.2.14.tar.xz",
+    "sha256": "f04095010518635b51c2313efa4f290b7db828d6273e39b2b8858f859dfe81d5",
+    "revision": null
+   }
+  },
+  "libde265": {
+   "version": "1.1.3",
+   "licencia": "LGPL-3.0-or-later",
+   "web": "https://github.com/strukturag/libde265",
+   "url": "https://ghcr.io/v2/homebrew/core/libde265/blobs/sha256:12810efc8cf343799cc9619ebe99f41248c5a5c07efcfa3c73d7c5488a976cbe",
+   "sha256": "12810efc8cf343799cc9619ebe99f41248c5a5c07efcfa3c73d7c5488a976cbe",
+   "fuente": {
+    "url": "https://github.com/strukturag/libde265/releases/download/v1.1.3/libde265-1.1.3.tar.gz",
+    "sha256": "554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905",
+    "revision": null
+   }
+  },
+  "libheif": {
+   "version": "1.23.7",
+   "licencia": "LGPL-3.0-or-later",
+   "web": "https://www.libde265.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/libheif/blobs/sha256:976ccd9343ec96c81db48d061733814372b0b65bd77158cfe311e726d6804428",
+   "sha256": "976ccd9343ec96c81db48d061733814372b0b65bd77158cfe311e726d6804428",
+   "fuente": {
+    "url": "https://github.com/strukturag/libheif/releases/download/v1.23.7/libheif-1.23.7.tar.gz",
+    "sha256": "f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475",
+    "revision": null
+   }
+  },
+  "libidn": {
+   "version": "1.44",
+   "licencia": "GPL-2.0-or-later OR LGPL-3.0-or-later",
+   "web": "https://www.gnu.org/software/libidn/",
+   "url": "https://ghcr.io/v2/homebrew/core/libidn/blobs/sha256:cca2f1b581655791c18cfb0384074b78c49ff32b3c13d9ccab12f5fbc949cb4d",
+   "sha256": "cca2f1b581655791c18cfb0384074b78c49ff32b3c13d9ccab12f5fbc949cb4d",
+   "fuente": {
+    "url": "https://ftpmirror.gnu.org/libidn/libidn-1.44.tar.gz",
+    "sha256": "499608bab3a65650a0ea52888c13a8deebe3f71408e319acd9ec52e02eb13959",
+    "revision": null
+   }
+  },
+  "libogg": {
+   "version": "1.3.6",
+   "licencia": "BSD-3-Clause",
+   "web": "https://www.xiph.org/ogg/",
+   "url": "https://ghcr.io/v2/homebrew/core/libogg/blobs/sha256:2423ff6b931f0393cd314052a7328a61fdd6f1d8519b65c4dff5ab560f82c52d",
+   "sha256": "2423ff6b931f0393cd314052a7328a61fdd6f1d8519b65c4dff5ab560f82c52d",
+   "fuente": {
+    "url": "https://ftp.osuosl.org/pub/xiph/releases/ogg/libogg-1.3.6.tar.gz",
+    "sha256": "83e6704730683d004d20e21b8f7f55dcb3383cdf84c0daedf30bde175f774638",
+    "revision": null
+   }
+  },
+  "libomp": {
+   "version": "23.1.8",
+   "licencia": "MIT",
+   "web": "https://openmp.llvm.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/libomp/blobs/sha256:f0d34883385b7aeefce47d23b3cc61783a66ea8ef8a3dcc5ee278381d082e982",
+   "sha256": "f0d34883385b7aeefce47d23b3cc61783a66ea8ef8a3dcc5ee278381d082e982",
+   "fuente": {
+    "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/llvm-project-23.1.8.src.tar.xz",
+    "sha256": "3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433",
+    "revision": null
+   }
+  },
+  "libpng": {
+   "version": "1.6.59",
+   "licencia": "libpng-2.0",
+   "web": "https://www.libpng.org/pub/png/libpng.html",
+   "url": "https://ghcr.io/v2/homebrew/core/libpng/blobs/sha256:6461c4dde6a693b559c531357b32126bd649ab67f53db5a5b70c25a5c12de4f1",
+   "sha256": "6461c4dde6a693b559c531357b32126bd649ab67f53db5a5b70c25a5c12de4f1",
+   "fuente": {
+    "url": "https://downloads.sourceforge.net/project/libpng/libpng16/1.6.59/libpng-1.6.59.tar.xz",
+    "sha256": "d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389",
+    "revision": null
+   }
+  },
+  "libraw": {
+   "version": "0.22.3",
+   "licencia": "LGPL-2.1-only OR CDDL-1.0",
+   "web": "https://www.libraw.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/libraw/blobs/sha256:5c38386ead9d07465b4855a5cf06883460d9f4528b14a22813b9cd98277cab26",
+   "sha256": "5c38386ead9d07465b4855a5cf06883460d9f4528b14a22813b9cd98277cab26",
+   "fuente": {
+    "url": "https://www.libraw.org/data/LibRaw-0.22.3.tar.gz",
+    "sha256": "789f3c33466210a1a0907f747a97c715d21bbf4af712f257fcbbd90111b227e4",
+    "revision": null
+   }
+  },
+  "librsvg": {
+   "version": "2.63.5",
+   "licencia": "LGPL-2.1-or-later",
+   "web": "https://wiki.gnome.org/Projects/LibRsvg",
+   "url": "https://ghcr.io/v2/homebrew/core/librsvg/blobs/sha256:56650ad19a086d9a6d4a6e0f5fb9ef08fe88de46832a48a4321a1b1a9ac6d3ec",
+   "sha256": "56650ad19a086d9a6d4a6e0f5fb9ef08fe88de46832a48a4321a1b1a9ac6d3ec",
+   "fuente": {
+    "url": "https://download.gnome.org/sources/librsvg/2.63/librsvg-2.63.5.tar.xz",
+    "sha256": "66c5f04477d5a7b12da2d14fc7d7f4773b43ad3db77746d97d5d4c53c9858b2d",
+    "revision": null
+   }
+  },
+  "libthai": {
+   "version": "0.1.30",
+   "licencia": "LGPL-2.1-or-later",
+   "web": "https://linux.thai.net/projects/libthai",
+   "url": "https://ghcr.io/v2/homebrew/core/libthai/blobs/sha256:428726b804e7bb80faef7381ba27b0be1a0087e54746d0f355c0af7575220ac6",
+   "sha256": "428726b804e7bb80faef7381ba27b0be1a0087e54746d0f355c0af7575220ac6",
+   "fuente": {
+    "url": "https://linux.thai.net/pub/thailinux/software/libthai/libthai-0.1.30.tar.xz",
+    "sha256": "ddba8b53dfe584c3253766030218a88825488a51a7deef041d096e715af64bdd",
+    "revision": null
+   }
+  },
+  "libtiff": {
+   "version": "4.7.2",
+   "licencia": "libtiff",
+   "web": "https://libtiff.gitlab.io/libtiff/",
+   "url": "https://ghcr.io/v2/homebrew/core/libtiff/blobs/sha256:e971adc15ce3387a9c68a10ff1cf431755faf0e86b9d3a6daf668efc2f6f31d8",
+   "sha256": "e971adc15ce3387a9c68a10ff1cf431755faf0e86b9d3a6daf668efc2f6f31d8",
+   "fuente": {
+    "url": "https://download.osgeo.org/libtiff/tiff-4.7.2.tar.gz",
+    "sha256": "672bd7d10aee4606171afb864f3570b83340f6a33e2c186dc0512f7145ffdf6a",
+    "revision": null
+   }
+  },
+  "libunibreak": {
+   "version": "8.0.1",
+   "licencia": "Zlib",
+   "web": "https://github.com/adah1972/libunibreak",
+   "url": "https://ghcr.io/v2/homebrew/core/libunibreak/blobs/sha256:840390fa9037b1a870aa8c703a8040c137b2699eb80a59f207b1548b4e2d7a04",
+   "sha256": "840390fa9037b1a870aa8c703a8040c137b2699eb80a59f207b1548b4e2d7a04",
+   "fuente": {
+    "url": "https://github.com/adah1972/libunibreak/releases/download/libunibreak_8_0_1/libunibreak-8.0.1.tar.gz",
+    "sha256": "ac0dcc96c395bc86ff7f86f6b91d8b45bc8c39db775f3f1e73f947a11520737b",
+    "revision": null
+   }
+  },
+  "libunistring": {
+   "version": "1.5",
+   "licencia": "GPL-2.0-or-later OR LGPL-3.0-or-later",
+   "web": "https://www.gnu.org/software/libunistring/",
+   "url": "https://ghcr.io/v2/homebrew/core/libunistring/blobs/sha256:5001abe192babcfaf0f97ad322e2e59958d0d991de3da9f2e941b24924b8a2b8",
+   "sha256": "5001abe192babcfaf0f97ad322e2e59958d0d991de3da9f2e941b24924b8a2b8",
+   "fuente": {
+    "url": "https://ftpmirror.gnu.org/libunistring/libunistring-1.5.tar.gz",
+    "sha256": "5b0ecd46cbf225375f20ab4056197e66a7ac590e2684c069af407ae3383c9d81",
+    "revision": null
+   }
+  },
+  "libvmaf": {
+   "version": "3.2.1",
+   "licencia": "BSD-2-Clause-Patent",
+   "web": "https://github.com/Netflix/vmaf",
+   "url": "https://ghcr.io/v2/homebrew/core/libvmaf/blobs/sha256:d3cf35724639ceb6d9d92ee25a7fa4953f7ff952dc4be90aa83eb006910248b4",
+   "sha256": "d3cf35724639ceb6d9d92ee25a7fa4953f7ff952dc4be90aa83eb006910248b4",
+   "fuente": {
+    "url": "https://github.com/Netflix/vmaf/archive/refs/tags/v3.2.1.tar.gz",
+    "sha256": "5df7386911bc15fd1ca783132528748d219768ae4fc5f8e0b61184f041648092",
+    "revision": null
+   }
+  },
+  "libvorbis": {
+   "version": "1.3.7",
+   "licencia": "BSD-3-Clause",
+   "web": "https://xiph.org/vorbis/",
+   "url": "https://ghcr.io/v2/homebrew/core/libvorbis/blobs/sha256:c28d1e0b461a4cf6f5aee72e664ac6f5f6f3efaab44f15b91924f08474cfafe1",
+   "sha256": "c28d1e0b461a4cf6f5aee72e664ac6f5f6f3efaab44f15b91924f08474cfafe1",
+   "fuente": {
+    "url": "https://ftp.osuosl.org/pub/xiph/releases/vorbis/libvorbis-1.3.7.tar.xz",
+    "sha256": "b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b",
+    "revision": null
+   }
+  },
+  "libvpx": {
+   "version": "1.17.0",
+   "licencia": "BSD-3-Clause",
+   "web": "https://www.webmproject.org/code/",
+   "url": "https://ghcr.io/v2/homebrew/core/libvpx/blobs/sha256:dd7924c0a05fa5f840f17ab9f5fac72d8672d75b2a7d44dbbf811274f70d17d6",
+   "sha256": "dd7924c0a05fa5f840f17ab9f5fac72d8672d75b2a7d44dbbf811274f70d17d6",
+   "fuente": {
+    "url": "https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz",
+    "sha256": "1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a",
+    "revision": null
+   }
+  },
+  "libx11": {
+   "version": "1.8.14",
+   "licencia": "MIT",
+   "web": "https://www.x.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/libx11/blobs/sha256:fdc6503c67fb5814bf7de665629b8dbda0807eda7b07d3c2668807768b4ae103",
+   "sha256": "fdc6503c67fb5814bf7de665629b8dbda0807eda7b07d3c2668807768b4ae103",
+   "fuente": {
+    "url": "https://xorg.freedesktop.org/archive/individual/lib/libX11-1.8.14.tar.gz",
+    "sha256": "ebb8a58549ddde50aa2e742b3b256557f451053d173be8dbfc2e8ac078eee1d6",
+    "revision": null
+   }
+  },
+  "libxau": {
+   "version": "1.0.12",
+   "licencia": "MIT",
+   "web": "https://www.x.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/libxau/blobs/sha256:e8a5fedbd9e5c49f10006171decc5b1e56c48fbd4267e7668f813e47c0da984f",
+   "sha256": "e8a5fedbd9e5c49f10006171decc5b1e56c48fbd4267e7668f813e47c0da984f",
+   "fuente": {
+    "url": "https://xorg.freedesktop.org/archive/individual/lib/libXau-1.0.12.tar.xz",
+    "sha256": "74d0e4dfa3d39ad8939e99bda37f5967aba528211076828464d2777d477fc0fb",
+    "revision": null
+   }
+  },
+  "libxcb": {
+   "version": "1.17.0",
+   "licencia": "MIT",
+   "web": "https://www.x.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/libxcb/blobs/sha256:cce8d9e12c3f0b2fdbffbb3f7ba02f7e25cf3fa495b3e759d34a6264599543b3",
+   "sha256": "cce8d9e12c3f0b2fdbffbb3f7ba02f7e25cf3fa495b3e759d34a6264599543b3",
+   "fuente": {
+    "url": "https://xorg.freedesktop.org/archive/individual/lib/libxcb-1.17.0.tar.xz",
+    "sha256": "599ebf9996710fea71622e6e184f3a8ad5b43d0e5fa8c4e407123c88a59a6d55",
+    "revision": null
+   }
+  },
+  "libxdmcp": {
+   "version": "1.1.5",
+   "licencia": "MIT",
+   "web": "https://www.x.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/libxdmcp/blobs/sha256:b09a915dae5b45371a86f20a4ccce13c16c7a8eadc843b665e91bc5b2d2143ce",
+   "sha256": "b09a915dae5b45371a86f20a4ccce13c16c7a8eadc843b665e91bc5b2d2143ce",
+   "fuente": {
+    "url": "https://xorg.freedesktop.org/archive/individual/lib/libXdmcp-1.1.5.tar.xz",
+    "sha256": "d8a5222828c3adab70adf69a5583f1d32eb5ece04304f7f8392b6a353aa2228c",
+    "revision": null
+   }
+  },
+  "libxext": {
+   "version": "1.3.7",
+   "licencia": "MIT",
+   "web": "https://www.x.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/libxext/blobs/sha256:71225436c92940977248a28433951e8e26732d3a9eed954ce1999a770f93f98e",
+   "sha256": "71225436c92940977248a28433951e8e26732d3a9eed954ce1999a770f93f98e",
+   "fuente": {
+    "url": "https://xorg.freedesktop.org/archive/individual/lib/libXext-1.3.7.tar.gz",
+    "sha256": "6564608dc3b816b0cfddf0c7ddc62bc579055dd70b2f28113a618df2acb64189",
+    "revision": null
+   }
+  },
+  "libxrender": {
+   "version": "0.9.13",
+   "licencia": "MIT",
+   "web": "https://www.x.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/libxrender/blobs/sha256:d281b755455ee77f28bcf83c93501b525d7eb2c7a4b8eb8fdf640ee2c6e4b69b",
+   "sha256": "d281b755455ee77f28bcf83c93501b525d7eb2c7a4b8eb8fdf640ee2c6e4b69b",
+   "fuente": {
+    "url": "https://xorg.freedesktop.org/archive/individual/lib/libXrender-0.9.13.tar.gz",
+    "sha256": "bf264b683d1e49ff9a6bc03af13baa430a556d943731a2b1ac2439dae4fea205",
+    "revision": null
+   }
+  },
+  "little-cms2": {
+   "version": "2.20",
+   "licencia": "MIT",
+   "web": "https://www.littlecms.com/",
+   "url": "https://ghcr.io/v2/homebrew/core/little-cms2/blobs/sha256:e04ebf2fc43c8ea39680a2255da8b6a7060ee38e5e1f159c8182c6344dd4c679",
+   "sha256": "e04ebf2fc43c8ea39680a2255da8b6a7060ee38e5e1f159c8182c6344dd4c679",
+   "fuente": {
+    "url": "https://downloads.sourceforge.net/project/lcms/lcms/2.20/lcms2-2.20.tar.gz",
+    "sha256": "18ff5504fa9cc8a2b1f3591180d90ead16c8a2ea78e530523b46eab70e1ca6b9",
+    "revision": null
+   }
+  },
+  "lz4": {
+   "version": "1.11.1",
+   "licencia": "BSD-2-Clause",
+   "web": "https://lz4.github.io/lz4/",
+   "url": "https://ghcr.io/v2/homebrew/core/lz4/blobs/sha256:69c0c38e660f81b36bbd165a77d7619d2b8b6b175bf670a4840aaaaddd86a520",
+   "sha256": "69c0c38e660f81b36bbd165a77d7619d2b8b6b175bf670a4840aaaaddd86a520",
+   "fuente": {
+    "url": "https://github.com/lz4/lz4/archive/refs/tags/v1.11.1.tar.gz",
+    "sha256": "683fed08a844ad012196381e40badf80c0bbe4962959761416d41c9e67d77ec7",
+    "revision": null
+   }
+  },
+  "lzo": {
+   "version": "2.10",
+   "licencia": "GPL-2.0-or-later",
+   "web": "https://www.oberhumer.com/opensource/lzo/",
+   "url": "https://ghcr.io/v2/homebrew/core/lzo/blobs/sha256:6bb0401c41a18fd37071ec9591fe053a808f07552ff7ea22542faa470eb8e589",
+   "sha256": "6bb0401c41a18fd37071ec9591fe053a808f07552ff7ea22542faa470eb8e589",
+   "fuente": {
+    "url": "https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz",
+    "sha256": "c0f892943208266f9b6543b3ae308fab6284c5c90e627931446fb49b4221a072",
+    "revision": null
+   }
+  },
+  "mpg123": {
+   "version": "1.34.1",
+   "licencia": "LGPL-2.1-only",
+   "web": "https://www.mpg123.de/",
+   "url": "https://ghcr.io/v2/homebrew/core/mpg123/blobs/sha256:1321f639d916fffc2475b9f08eaf8b40676032677c23e284e691de6a7fc3fd17",
+   "sha256": "1321f639d916fffc2475b9f08eaf8b40676032677c23e284e691de6a7fc3fd17",
+   "fuente": {
+    "url": "https://www.mpg123.de/download/mpg123-1.34.1.tar.bz2",
+    "sha256": "e96ff1978a60511fa2e23c06bcd056d81f57e2a11de7d3dcbbaca71975fcb0ad",
+    "revision": null
+   }
+  },
+  "mupdf-tools": {
+   "version": "1.28.7",
+   "licencia": "AGPL-3.0-or-later",
+   "web": "https://mupdf.com/",
+   "url": "https://ghcr.io/v2/homebrew/core/mupdf-tools/blobs/sha256:4283c8747b7caa0d2329be912adad2b25777b468caa1d966ceab14dc86f8c5fb",
+   "sha256": "4283c8747b7caa0d2329be912adad2b25777b468caa1d966ceab14dc86f8c5fb",
+   "fuente": {
+    "url": "https://mupdf.com/downloads/archive/mupdf-1.28.7-source.tar.gz",
+    "sha256": "4052527c5064dc15033f8c2d842665afd409be520c9f52945ef703e5dec9d3ea",
+    "revision": null
+   }
+  },
+  "openjpeg": {
+   "version": "2.5.4",
+   "licencia": "BSD-2-Clause",
+   "web": "https://www.openjpeg.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/openjpeg/blobs/sha256:5f2c17c1be495ddc03d00c721b7144f63e9f5098cbee3147cb67610f3875a516",
+   "sha256": "5f2c17c1be495ddc03d00c721b7144f63e9f5098cbee3147cb67610f3875a516",
+   "fuente": {
+    "url": "https://github.com/uclouvain/openjpeg/archive/refs/tags/v2.5.4.tar.gz",
+    "sha256": "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a",
+    "revision": null
+   }
+  },
+  "openssl@4": {
+   "version": "4.1.1",
+   "licencia": "Apache-2.0",
+   "web": "https://openssl-library.org",
+   "url": "https://ghcr.io/v2/homebrew/core/openssl/4/blobs/sha256:5113ce59c9aa7434c1bc3fd30e0c6d8d37454e345d1dba5fbe2d0492a88fc8b9",
+   "sha256": "5113ce59c9aa7434c1bc3fd30e0c6d8d37454e345d1dba5fbe2d0492a88fc8b9",
+   "fuente": {
+    "url": "https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz",
+    "sha256": "cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62",
+    "revision": null
+   }
+  },
+  "opus": {
+   "version": "1.6.1",
+   "licencia": "BSD-3-Clause",
+   "web": "https://www.opus-codec.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/opus/blobs/sha256:85d6f1e885117016478e468f92033f648d9bab05210708fe195cacefe5be8266",
+   "sha256": "85d6f1e885117016478e468f92033f648d9bab05210708fe195cacefe5be8266",
+   "fuente": {
+    "url": "https://ftp.osuosl.org/pub/xiph/releases/opus/opus-1.6.1.tar.gz",
+    "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1",
+    "revision": null
+   }
+  },
+  "pango": {
+   "version": "1.59.0",
+   "licencia": "LGPL-2.0-or-later",
+   "web": "https://www.gtk.org/docs/architecture/pango",
+   "url": "https://ghcr.io/v2/homebrew/core/pango/blobs/sha256:5b6ff64dcceaf3e971b903dce9b9e0eba6eb44da3092159ea334237b10d27761",
+   "sha256": "5b6ff64dcceaf3e971b903dce9b9e0eba6eb44da3092159ea334237b10d27761",
+   "fuente": {
+    "url": "https://download.gnome.org/sources/pango/1.59/pango-1.59.0.tar.xz",
+    "sha256": "83e24a8cb7fa42c7a679789bd9793179c9f1777524f25e301b77efd7d1f2bbc0",
+    "revision": null
+   }
+  },
+  "pcre2": {
+   "version": "10.50",
+   "licencia": "BSD-3-Clause",
+   "web": "https://www.pcre.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/pcre2/blobs/sha256:5b3afb3d71d965685599d42dbebd99fdef88dcbd21a016589bbdb1bbfec9e6d0",
+   "sha256": "5b3afb3d71d965685599d42dbebd99fdef88dcbd21a016589bbdb1bbfec9e6d0",
+   "fuente": {
+    "url": "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.bz2",
+    "sha256": "7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d",
+    "revision": null
+   }
+  },
+  "pixman": {
+   "version": "0.46.4",
+   "licencia": "MIT",
+   "web": "https://cairographics.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/pixman/blobs/sha256:86f5fc013d2b22bbe41c1c14661287bf8e8e4c3ac95cd05b08b886d24918fe34",
+   "sha256": "86f5fc013d2b22bbe41c1c14661287bf8e8e4c3ac95cd05b08b886d24918fe34",
+   "fuente": {
+    "url": "https://cairographics.org/releases/pixman-0.46.4.tar.gz",
+    "sha256": "d09c44ebc3bd5bee7021c79f922fe8fb2fb57f7320f55e97ff9914d2346a591c",
+    "revision": null
+   }
+  },
+  "qpdf": {
+   "version": "12.4.4",
+   "licencia": "Apache-2.0",
+   "web": "https://qpdf.sourceforge.io/",
+   "url": "https://ghcr.io/v2/homebrew/core/qpdf/blobs/sha256:358d1a0a7f0f14a33dad1bf90f5cebac51a6498a1d454c7d99b13777b6c33e6b",
+   "sha256": "358d1a0a7f0f14a33dad1bf90f5cebac51a6498a1d454c7d99b13777b6c33e6b",
+   "fuente": {
+    "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4.tar.gz",
+    "sha256": "a01a144904e591f075ffb9e9e559efb52996279badd88ac46d662d3bbc5e36ef",
+    "revision": null
+   }
+  },
+  "tesseract": {
+   "version": "5.5.6",
+   "licencia": "Apache-2.0",
+   "web": "https://tesseract-ocr.github.io/",
+   "url": "https://ghcr.io/v2/homebrew/core/tesseract/blobs/sha256:381c605ebb95dceebbdaf75e889b71d96f479c5cf37bf59ca9e6a6239239dbc9",
+   "sha256": "381c605ebb95dceebbdaf75e889b71d96f479c5cf37bf59ca9e6a6239239dbc9",
+   "fuente": {
+    "url": "https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.6.tar.gz",
+    "sha256": "0344a7f4dee60cb59aa3898537db71e704657e7ed5d1ab3d4abf21f15c8a6cdd",
+    "revision": null
+   }
+  },
+  "webp": {
+   "version": "1.6.0",
+   "licencia": "BSD-3-Clause",
+   "web": "https://developers.google.com/speed/webp/",
+   "url": "https://ghcr.io/v2/homebrew/core/webp/blobs/sha256:3f5c1ccc592312b2170bc1ea673f902aa65fc479aa9a4c308ff0b1b1a35315fe",
+   "sha256": "3f5c1ccc592312b2170bc1ea673f902aa65fc479aa9a4c308ff0b1b1a35315fe",
+   "fuente": {
+    "url": "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz",
+    "sha256": "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564",
+    "revision": null
+   }
+  },
+  "whisper.cpp": {
+   "version": "1.9.6",
+   "licencia": "MIT",
+   "web": "https://github.com/ggml-org/whisper.cpp",
+   "url": "https://ghcr.io/v2/homebrew/core/whisper.cpp/blobs/sha256:0e028d24f8e0a5d7bf7f8167d81d6034458228dbe75fc17e1a1ed1e07390efa4",
+   "sha256": "0e028d24f8e0a5d7bf7f8167d81d6034458228dbe75fc17e1a1ed1e07390efa4",
+   "fuente": {
+    "url": "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.6.tar.gz",
+    "sha256": "7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445",
+    "revision": null
+   }
+  },
+  "x264": {
+   "version": "r3222",
+   "licencia": "GPL-2.0-or-later",
+   "web": "https://www.videolan.org/developers/x264.html",
+   "url": "https://ghcr.io/v2/homebrew/core/x264/blobs/sha256:a613d44ead5d3999270970f41283eadfad8001061faf063945def6b8fb5145f4",
+   "sha256": "a613d44ead5d3999270970f41283eadfad8001061faf063945def6b8fb5145f4",
+   "fuente": {
+    "url": "https://code.videolan.org/videolan/x264.git",
+    "sha256": null,
+    "revision": "b35605ace3ddf7c1a5d67a2eb553f034aef41d55"
+   }
+  },
+  "x265": {
+   "version": "4.4",
+   "licencia": "GPL-2.0-or-later",
+   "web": "https://github.com/Multicorewareinc/x265",
+   "url": "https://ghcr.io/v2/homebrew/core/x265/blobs/sha256:7268266dd001db61227e5d26196f2271398340de502672dea5867fc8b9844555",
+   "sha256": "7268266dd001db61227e5d26196f2271398340de502672dea5867fc8b9844555",
+   "fuente": {
+    "url": "https://github.com/Multicorewareinc/x265/releases/download/4.4/x265_4.4.tar.gz",
+    "sha256": "b33b181351b004994cc02a92b4d24f389c2d666caf5edb8a96a43422e0989aee",
+    "revision": null
+   }
+  },
+  "xorgproto": {
+   "version": "2026.1",
+   "licencia": "MIT",
+   "web": "https://www.x.org/",
+   "url": "https://ghcr.io/v2/homebrew/core/xorgproto/blobs/sha256:8327b24ee8a0d4b3cd9dfb6d49eb20a80484c0f25535be6e726d1b908f444514",
+   "sha256": "8327b24ee8a0d4b3cd9dfb6d49eb20a80484c0f25535be6e726d1b908f444514",
+   "fuente": {
+    "url": "https://xorg.freedesktop.org/archive/individual/proto/xorgproto-2026.1.tar.gz",
+    "sha256": "7fa90e48cbaca6bc4c99d176e88c5c147ab0ed42358e14a0869ee9c8a610ae7e",
+    "revision": null
+   }
+  },
+  "xz": {
+   "version": "5.8.5",
+   "licencia": "0BSD AND GPL-2.0-or-later",
+   "web": "https://tukaani.org/xz/",
+   "url": "https://ghcr.io/v2/homebrew/core/xz/blobs/sha256:b0519a63e2489668884ccf7260a35a8357f65c72b44659ef993f424bcdd428bd",
+   "sha256": "b0519a63e2489668884ccf7260a35a8357f65c72b44659ef993f424bcdd428bd",
+   "fuente": {
+    "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz",
+    "sha256": "7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789",
+    "revision": null
+   }
+  },
+  "zimg": {
+   "version": "3.0.6",
+   "licencia": "WTFPL",
+   "web": "https://github.com/sekrit-twc/zimg",
+   "url": "https://ghcr.io/v2/homebrew/core/zimg/blobs/sha256:ee8314ce01c48102e3f977540d6095a444ceb8bce71f1868199c47cad4ce12e4",
+   "sha256": "ee8314ce01c48102e3f977540d6095a444ceb8bce71f1868199c47cad4ce12e4",
+   "fuente": {
+    "url": "https://github.com/sekrit-twc/zimg/archive/refs/tags/release-3.0.6.tar.gz",
+    "sha256": "be89390f13a5c9b2388ce0f44a5e89364a20c1c57ce46d382b1fcc3967057577",
+    "revision": null
+   }
+  },
+  "zstd": {
+   "version": "1.6.0",
+   "licencia": "(BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT",
+   "web": "https://meta.github.io/zstd/",
+   "url": "https://ghcr.io/v2/homebrew/core/zstd/blobs/sha256:7c49194de54641895c5c965446472552d4619e30170eb8fd9d10eef223919730",
+   "sha256": "7c49194de54641895c5c965446472552d4619e30170eb8fd9d10eef223919730",
+   "fuente": {
+    "url": "https://github.com/meta/zstd/archive/refs/tags/v1.6.0.tar.gz",
+    "sha256": "289bb207935e5b4f241239f9832e665fa6b9636c3f87f479e125371e13842b8e",
+    "revision": null
+   }
+  }
+ },
+ "compiladas": {
+  "ffmpeg": {
+   "version": "9.1",
+   "licencia": "GPL-3.0-or-later",
+   "web": "https://ffmpeg.org/",
+   "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+   "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
+   "revision": null
+  },
+  "imagemagick": {
+   "version": "7.1.2-38",
+   "licencia": "ImageMagick",
+   "web": "https://imagemagick.org",
+   "url": "https://github.com/ImageMagick/ImageMagick/releases/download/7.1.2-38/ImageMagick-7.1.2-38.tar.xz",
+   "sha256": "5e0a1e8bee1cf891e543e79c14e2f5debd44a40fe6badf6ae4471fdb20581038",
+   "revision": null
+  }
+ },
+ "sueltos": {
+  "spa.traineddata": {
+   "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/spa.traineddata",
+   "sha256": "6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464"
+  },
+  "eng.traineddata": {
+   "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata",
+   "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+  },
+  "cat.traineddata": {
+   "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/cat.traineddata",
+   "sha256": "250db73cd5b380d2798581295dc12f20d0828cdb335a65d833d12dfdbf57117d"
+  },
+  "glg.traineddata": {
+   "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/glg.traineddata",
+   "sha256": "7947619c5544d86849f563bd737ad90dbea9f5319fbd838c4747a7a1cd40b260"
+  },
+  "eus.traineddata": {
+   "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/eus.traineddata",
+   "sha256": "40e7418296c355d9fd9ca843d115c51e740089e576e887443e61704823cd6624"
+  },
+  "fra.traineddata": {
+   "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/fra.traineddata",
+   "sha256": "ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca"
+  },
+  "por.traineddata": {
+   "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/por.traineddata",
+   "sha256": "c4932b937207a9514b7514d518b931a99938c02a28a5a5a553f8599ed58b7deb"
+  },
+  "ita.traineddata": {
+   "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/ita.traineddata",
+   "sha256": "b8f89e1e785118dac4d51ae042c029a64edb5c3ee42ef73027a6d412748d8827"
+  },
+  "deu.traineddata": {
+   "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/deu.traineddata",
+   "sha256": "19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d"
+  },
+  "osd.traineddata": {
+   "url": "https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/osd.traineddata",
+   "sha256": "9cf5d576fcc47564f11265841e5ca839001e7e6f38ff7f7aacf46d15a96b00ff"
+  },
+  "7zz": {
+   "version": "26.06",
+   "licencia": "LGPL-2.1-or-later AND BSD-3-Clause AND BSD-2-Clause AND LicenseRef-unRAR",
+   "web": "https://www.7-zip.org",
+   "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac.tar.xz",
+   "sha256": "b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd",
+   "fuente": {
+    "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.tar.xz",
+    "sha256": "a4e374c8f864f51df48c2cfd0e1413ec3b2ea030deae852d6a655402ebb61ac4"
+   }
+  }
+ }
+}

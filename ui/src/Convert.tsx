@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, basename, bytes, on, seconds, useDrop, type Category, type Inspected, type Job, type Request, type Target } from "./api";
+import { Activate, useMotors } from "./motors";
 import { Next } from "./Next";
 import { useSetting } from "./Settings";
 
@@ -41,18 +42,19 @@ const FAVORITES: Record<Category, string[]> = {
 };
 
 function initialTarget(file: Inspected): string {
-  const usable = file.targets.filter((t) => t.missing.length === 0 && t.id !== file.format?.id);
-  const favorite = (file.format ? FAVORITES[file.format.category] : []).map((id) => usable.find((t) => t.id === id)).find(Boolean);
-  return (favorite ?? usable[0] ?? file.targets[0])?.id ?? "";
+  const others = file.targets.filter((t) => t.id !== file.format?.id);
+  const usable = others.filter((t) => t.missing.length === 0);
+  const favorite = (from: Target[]) => (file.format ? FAVORITES[file.format.category] : []).map((id) => from.find((t) => t.id === id)).find(Boolean);
+  // Mejor proponer lo que casi todos buscan, aunque haya que activar un motor, que algo raro.
+  return (favorite(usable) ?? favorite(others) ?? usable[0] ?? file.targets[0])?.id ?? "";
 }
 
-export function Convert({ active, incoming, enginesVersion, goToEngines }: {
+export function Convert({ active, incoming }: {
   /** Está en pantalla: solo entonces recibe lo que se arrastra a la ventana. */
   active: boolean;
   incoming: string[];
-  enginesVersion: number;
-  goToEngines: () => void;
 }) {
+  const { version } = useMotors();
   const [items, setItems] = useState<Item[]>([]);
   // Aparte de la lista: un aviso puede llegar antes que la respuesta de `submit`.
   const [jobs, setJobs] = useState<Record<number, Job>>({});
@@ -87,17 +89,30 @@ export function Convert({ active, incoming, enginesVersion, goToEngines }: {
   useEffect(() => void add(incoming), [incoming]);
   const dragging = useDrop(active, add);
   useEffect(() => {
-    if (!enginesVersion || !paths.current.length) return;
+    if (!version || !paths.current.length) return;
     void api.inspect(paths.current).then((files) => {
       const fresh = new Map(files.map((f) => [f.path, f]));
       setItems((old) => old.map((i) => ({ ...i, ...fresh.get(i.path) })));
     });
-  }, [enginesVersion]);
+  }, [version]);
 
+  // Los que se convierten solos en cuanto esté su motor.
+  const queued = useRef(new Set<string>());
   const jobOf = (i: Item): Job | undefined => (i.job === undefined ? undefined : (jobs[i.job] ?? { state: "running", progress: 0 }));
   const target = (i: Item) => i.targets.find((t) => t.id === i.to);
   const busy = items.filter((i) => jobOf(i)?.state === "running");
   const ready = items.filter((i) => jobOf(i) === undefined && target(i)?.missing.length === 0);
+  /** Motores por activar, con los archivos que los esperan. Uno solo puede hacer falta en varios. */
+  const lacking = new Map<string, Item[]>();
+  for (const i of items) {
+    if (jobOf(i) === undefined) for (const id of target(i)?.missing ?? []) lacking.set(id, [...(lacking.get(id) ?? []), i]);
+  }
+  useEffect(() => {
+    const now = ready.filter((i) => queued.current.has(i.path));
+    if (!now.length) return;
+    now.forEach((i) => queued.current.delete(i.path));
+    void convert(now);
+  }, [items]);
   const finished = items.filter((i) => jobOf(i) && jobOf(i)!.state !== "running");
 
   /** Destinos comunes a todos los archivos pendientes de una categoría. */
@@ -106,7 +121,7 @@ export function Convert({ active, incoming, enginesVersion, goToEngines }: {
     return (Object.keys(CATEGORIES) as Category[]).flatMap((category) => {
       const files = pending.filter((i) => i.format!.category === category);
       if (files.length < 2) return [];
-      const shared = files[0].targets.filter((t) => files.every((f) => f.targets.some((u) => u.id === t.id && !u.missing.length)));
+      const shared = files[0].targets.filter((t) => files.every((f) => f.targets.some((u) => u.id === t.id)));
       return shared.length ? [{ category, files, shared }] : [];
     });
   }, [items]);
@@ -203,11 +218,20 @@ export function Convert({ active, incoming, enginesVersion, goToEngines }: {
             onTarget={(to) => update(item.path, { to, job: undefined })}
             onRemove={() => setItems((old) => old.filter((i) => i.path !== item.path))}
             onRetry={() => void convert([item])}
-            goToEngines={goToEngines}
           />
         ))}
       </ul>
 
+      {[...lacking].map(([id, waiting]) => (
+        <Activate
+          key={id}
+          id={id}
+          what={waiting.length === 1 ? `«${waiting[0].name}» se convierte` : `${waiting.length} archivos se convierten`}
+          then=" y convertir"
+          onActivate={() => waiting.forEach((i) => queued.current.add(i.path))}
+          onCancel={() => waiting.forEach((i) => queued.current.delete(i.path))}
+        />
+      ))}
       {error && <p className="error" role="alert">{error}</p>}
 
       <footer>
@@ -252,6 +276,8 @@ function TargetSelect({ targets, value, onChange, disabled }: {
   onChange: (id: string) => void;
   disabled?: boolean;
 }) {
+  const { engines } = useMotors();
+  const weight = (t: Target) => engines.filter((e) => t.missing.includes(e.id)).reduce((sum, e) => sum + e.download, 0);
   const present = (Object.keys(CATEGORIES) as Category[]).filter((c) => targets.some((t) => t.category === c));
   return (
     <select aria-label="Formato de destino" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
@@ -259,7 +285,7 @@ function TargetSelect({ targets, value, onChange, disabled }: {
       {present.map((c) => (
         <optgroup key={c} label={CATEGORIES[c]}>
           {targets.filter((t) => t.category === c).map((t) => (
-            <option key={t.id} value={t.id}>{t.label}{t.missing.length ? " (falta motor)" : ""}</option>
+            <option key={t.id} value={t.id}>{t.label}{t.missing.length ? ` (+${bytes(weight(t))})` : ""}</option>
           ))}
         </optgroup>
       ))}
@@ -267,7 +293,7 @@ function TargetSelect({ targets, value, onChange, disabled }: {
   );
 }
 
-function Row({ item, job, estimate, missing, onTarget, onRemove, onRetry, goToEngines }: {
+function Row({ item, job, estimate, missing, onTarget, onRemove, onRetry }: {
   item: Item;
   job?: Job;
   estimate?: number | null;
@@ -275,7 +301,6 @@ function Row({ item, job, estimate, missing, onTarget, onRemove, onRetry, goToEn
   onTarget: (id: string) => void;
   onRemove: () => void;
   onRetry: () => void;
-  goToEngines: () => void;
 }) {
   const progress = job?.state === "running" ? job.progress : job?.state === "done" ? 1 : 0;
   return (
@@ -299,7 +324,7 @@ function Row({ item, job, estimate, missing, onTarget, onRemove, onRetry, goToEn
         <div className="route unknown">Formato no compatible</div>
       )}
       <div className="status" aria-live="polite">
-        {!job && missing.length > 0 && <button className="link" onClick={goToEngines}>Instalar motor</button>}
+        {!job && missing.length > 0 && "Falta motor"}
         {job?.state === "running" && (progress > 0 ? `${Math.round(progress * 100)} %` : "En marcha")}
         {job?.state === "done" && (
           <>

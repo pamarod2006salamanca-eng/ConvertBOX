@@ -70,7 +70,7 @@ fn idle(pending: &Pending) -> Result<(), String> {
 }
 
 /// macOS ejecuta desde una copia de solo lectura lo que se abre sin instalar.
-fn is_read_only(exe: &Path) -> bool {
+pub fn is_read_only(exe: &Path) -> bool {
     exe.starts_with("/Volumes") || exe.components().any(|c| c.as_os_str() == "AppTranslocation")
 }
 

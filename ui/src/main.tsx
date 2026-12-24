@@ -7,6 +7,7 @@ import { Edit } from "./Edit";
 import { Engines } from "./Engines";
 import { History } from "./History";
 import { Icon, Mark } from "./Icon";
+import { MotorsProvider } from "./motors";
 import { SendContext, places, type Place } from "./Next";
 import { Pdf } from "./Pdf";
 import { Settings, SettingsContext } from "./Settings";
@@ -34,8 +35,6 @@ const NOTHING: string[] = [];
 function App({ saved }: { saved: AppSettings }) {
   const [settings, setSettings] = useState(saved);
   const [section, setSection] = useState<Section>("convert");
-  // Cambia al instalar un motor, para volver a preguntar qué se puede convertir.
-  const [enginesVersion, setEnginesVersion] = useState(0);
   // Archivos que una pantalla manda a otra.
   const [sent, setSent] = useState<{ to: Place; paths: string[] } | null>(null);
   const incoming = (to: Place) => (sent?.to === to ? sent.paths : NOTHING);
@@ -76,7 +75,6 @@ function App({ saved }: { saved: AppSettings }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [send]);
-  const goToEngines = () => setSection("engines");
   const link = ({ id, label }: { id: Section; label: string }, n: number) => (
     <button key={id} title={n < SECTIONS.length && SECTIONS[n].id === id ? `⌘${n + 1}` : undefined} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>
       <Icon name={id} />
@@ -100,22 +98,22 @@ function App({ saved }: { saved: AppSettings }) {
         <div className="drag" data-tauri-drag-region />
         {/* Se oculta en vez de desmontarse para no perder la lista de archivos. */}
         <div hidden={section !== "convert"} className="page">
-          <Convert active={section === "convert"} incoming={incoming("convert")} enginesVersion={enginesVersion} goToEngines={goToEngines} />
+          <Convert active={section === "convert"} incoming={incoming("convert")} />
         </div>
         <div hidden={section !== "edit"} className="page">
-          <Edit active={section === "edit"} incoming={incoming("edit")} enginesVersion={enginesVersion} goToEngines={goToEngines} />
+          <Edit active={section === "edit"} incoming={incoming("edit")} />
         </div>
         <div hidden={section !== "download"} className="page">
-          <Download pasted={pasted} enginesVersion={enginesVersion} goToEngines={goToEngines} />
+          <Download pasted={pasted} />
         </div>
         <div hidden={section !== "pdf"} className="page">
-          <Pdf active={section === "pdf"} incoming={incoming("pdf")} enginesVersion={enginesVersion} goToEngines={goToEngines} />
+          <Pdf active={section === "pdf"} incoming={incoming("pdf")} />
         </div>
         <div hidden={section !== "ai"} className="page">
-          <Ai active={section === "ai"} incoming={incoming("ai")} enginesVersion={enginesVersion} goToEngines={goToEngines} />
+          <Ai active={section === "ai"} incoming={incoming("ai")} />
         </div>
         {section === "history" && <History />}
-        {section === "engines" && <Engines onInstalled={() => setEnginesVersion((v) => v + 1)} />}
+        {section === "engines" && <Engines />}
         {section === "settings" && <Settings onChange={setSettings} updates={updates} />}
       </main>
     </div>
@@ -127,7 +125,9 @@ function App({ saved }: { saved: AppSettings }) {
 void api.settings().then((saved) =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <App saved={saved} />
+      <MotorsProvider>
+        <App saved={saved} />
+      </MotorsProvider>
     </StrictMode>,
   ),
 );

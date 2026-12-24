@@ -16,7 +16,9 @@ use transmuta_core::{Error, JobContext, Options, convert::Converter, detect, for
 static CONVERTER: LazyLock<Arc<Converter>> = LazyLock::new(Default::default);
 
 const DOCUMENTS: &[&str] = &["docx", "odt", "rtf", "md", "html", "txt", "tex", "rst", "epub", "mobi", "azw3", "fb2", "pdf"];
-const PDFTOTEXT: &str = "/Applications/calibre.app/Contents/utils.app/Contents/MacOS/pdftotext";
+fn pdftotext() -> PathBuf {
+    locate::activated().join("calibre/calibre.app/Contents/utils.app/Contents/MacOS/pdftotext")
+}
 
 const INFORME: &str = "# Informe de otoño\n\nTexto con **negrita**, «comillas» y 25 €.\n\n\
 | Ciudad | Población |\n|---|---|\n| Cádiz | 113066 |\n\n![Foto](foto.png)\n\n## Segunda parte\n\n1. Uno\n2. Dos\n";
@@ -63,7 +65,7 @@ fn detected(file: &Path) -> &'static str {
 /// Texto de un documento, leído con un programa distinto del que lo creó si se puede.
 fn text_of(file: &Path) -> String {
     match detected(file) {
-        "pdf" => run(PDFTOTEXT.as_ref(), &["-layout", s(file), "-"]),
+        "pdf" => run(pdftotext().as_ref(), &["-layout", s(file), "-"]),
         "docx" | "odt" | "epub" | "rtf" => tool("pandoc", "pandoc", &["-s", "-t", "plain", "--wrap=none", s(file)]),
         "mobi" | "azw3" => {
             let out = tempfile::tempdir().unwrap();

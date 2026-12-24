@@ -1,237 +1,169 @@
-//! Localiza los programas externos y sabe cómo instalarlos.
+//! Dónde está cada programa: dentro de la app, entre los que ha activado el
+//! usuario o, si ya lo tenía, en el equipo.
 
-use crate::{Error, JobContext, Result, runner};
+use crate::{Error, Result};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::{ffi::OsString, path::{Path, PathBuf}, sync::OnceLock};
 
 #[derive(Debug, Serialize)]
 pub struct Package {
     pub id: &'static str,
     pub label: &'static str,
     pub purpose: &'static str,
-    /// Programa que demuestra que está instalado.
+    /// Programa que demuestra que está.
     pub program: &'static str,
+    /// Va dentro de la app. Los demás los activa quien los necesite.
+    pub included: bool,
+    /// Carpetas donde lo deja su instalador, si ya estaba en el equipo.
     #[serde(skip)]
-    pub brew: &'static str,
-    /// Homebrew lo instala como aplicación.
-    #[serde(skip)]
-    pub cask: bool,
-    /// Carpetas propias donde se instala, además de las habituales.
-    #[serde(skip)]
-    pub dirs: &'static [&'static str],
-    #[serde(skip)]
-    pub winget: &'static str,
+    dirs: &'static [&'static str],
 }
 
-pub const GHOSTSCRIPT: &str = if cfg!(windows) { "gswin64c" } else { "gs" };
+const fn included(id: &'static str, label: &'static str, purpose: &'static str, program: &'static str) -> Package {
+    Package { id, label, purpose, program, included: true, dirs: &[] }
+}
 
 pub static PACKAGES: &[Package] = &[
+    included("ffmpeg", "FFmpeg", "Vídeo y audio", "ffmpeg"),
+    included("imagemagick", "ImageMagick", "HEIC, AVIF, SVG, PSD, TIFF y RAW", "magick"),
+    included("sevenzip", "7-Zip", "ZIP, 7Z, TAR y RAR", "7zz"),
+    included("mupdf", "MuPDF", "Páginas PDF a imágenes y texto", "mutool"),
+    included("qpdf", "qpdf", "Unir, dividir y proteger PDF", "qpdf"),
+    included("ghostscript", "Ghostscript", "Comprimir PDF", "gs"),
+    included("tesseract", "Tesseract", "Texto de documentos escaneados", "tesseract"),
+    included("whisper", "whisper.cpp", "Transcribir y crear subtítulos", "whisper-cli"),
     Package {
-        id: "ffmpeg",
-        label: "FFmpeg",
-        purpose: "Vídeo y audio",
-        program: "ffmpeg",
-        // La fórmula básica no trae libass, necesario para incrustar subtítulos.
-        brew: "ffmpeg-full",
-        cask: false,
-        dirs: &[],
-        winget: "Gyan.FFmpeg",
-    },
-    Package {
-        id: "imagemagick",
-        label: "ImageMagick",
-        purpose: "HEIC, AVIF, SVG, PSD, TIFF y RAW",
-        program: "magick",
-        // La básica no lee RAW ni usa librsvg para los SVG.
-        brew: "imagemagick-full",
-        cask: false,
-        dirs: &[],
-        winget: "ImageMagick.ImageMagick",
+        id: "ytdlp",
+        label: "YouTube",
+        purpose: "Descargar vídeos y audio de YouTube y otras webs",
+        program: "yt-dlp",
+        included: false,
+        dirs: SHARED,
     },
     Package {
         id: "libreoffice",
-        label: "LibreOffice",
+        label: "Office",
         purpose: "Word, Excel, PowerPoint y OpenDocument",
         program: "soffice",
-        brew: "libreoffice",
-        cask: true,
-        dirs: &["/Applications/LibreOffice.app/Contents/MacOS", r"C:\Program Files\LibreOffice\program"],
-        winget: "TheDocumentFoundation.LibreOffice",
-    },
-    Package {
-        id: "pandoc",
-        label: "Pandoc",
-        purpose: "Markdown, HTML, LaTeX y texto",
-        program: "pandoc",
-        brew: "pandoc",
-        cask: false,
-        dirs: &[r"C:\Program Files\Pandoc"],
-        winget: "JohnMacFarlane.Pandoc",
+        included: false,
+        // No se mira en Homebrew: deja un enlace que sigue ahí al borrar la app.
+        dirs: &["/Applications/LibreOffice.app/Contents/MacOS"],
     },
     Package {
         id: "calibre",
-        label: "Calibre",
-        purpose: "Libros electrónicos y PDF a Word",
+        label: "Libros",
+        purpose: "EPUB, MOBI, AZW3 y PDF a Word",
         program: "ebook-convert",
-        brew: "calibre",
-        cask: true,
-        dirs: &["/Applications/calibre.app/Contents/MacOS", r"C:\Program Files\Calibre2"],
-        winget: "calibre.calibre",
+        included: false,
+        dirs: &["/Applications/calibre.app/Contents/MacOS"],
     },
     Package {
-        id: "sevenzip",
-        label: "7-Zip",
-        purpose: "ZIP, 7Z, TAR y RAR",
-        program: if cfg!(windows) { "7z" } else { "7zz" },
-        brew: "sevenzip",
-        cask: false,
-        dirs: &[r"C:\Program Files\7-Zip"],
-        winget: "7zip.7zip",
-    },
-    Package {
-        id: "ytdlp",
-        label: "yt-dlp",
-        purpose: "Descargas de YouTube y otros sitios",
-        program: "yt-dlp",
-        brew: "yt-dlp",
-        cask: false,
-        dirs: &[],
-        winget: "yt-dlp.yt-dlp",
-    },
-    Package {
-        id: "deno",
-        label: "Deno",
-        purpose: "yt-dlp lo necesita para YouTube",
-        program: "deno",
-        brew: "deno",
-        cask: false,
-        dirs: &[],
-        winget: "DenoLand.Deno",
-    },
-    Package {
-        id: "mupdf",
-        label: "MuPDF",
-        purpose: "Páginas PDF a imágenes y texto",
-        program: "mutool",
-        brew: "mupdf-tools",
-        cask: false,
-        dirs: &[],
-        winget: "ArtifexSoftware.mutool",
-    },
-    Package {
-        id: "qpdf",
-        label: "qpdf",
-        purpose: "Unir, dividir y proteger PDF",
-        program: "qpdf",
-        brew: "qpdf",
-        cask: false,
-        dirs: &[],
-        winget: "QPDF.QPDF",
-    },
-    Package {
-        id: "ghostscript",
-        label: "Ghostscript",
-        purpose: "Comprimir PDF",
-        program: GHOSTSCRIPT,
-        brew: "ghostscript",
-        cask: false,
-        dirs: &[],
-        // No está en winget.
-        winget: "",
-    },
-    Package {
-        id: "tesseract",
-        label: "Tesseract",
-        purpose: "Reconocer texto en documentos escaneados",
-        program: "tesseract",
-        // Trae los idiomas e instala también el programa.
-        brew: "tesseract-lang",
-        cask: false,
-        dirs: &[],
-        winget: "UB-Mannheim.TesseractOCR",
-    },
-    Package {
-        id: "whisper",
-        label: "whisper.cpp",
-        purpose: "Transcribir y crear subtítulos",
-        program: "whisper-cli",
-        brew: "whisper.cpp",
-        cask: false,
-        dirs: &[],
-        // No está en winget.
-        winget: "",
+        id: "pandoc",
+        label: "Texto",
+        purpose: "Markdown, HTML, LaTeX y texto",
+        program: "pandoc",
+        included: false,
+        dirs: SHARED,
     },
 ];
 
-#[derive(Debug, Serialize)]
-pub struct Status {
-    #[serde(flatten)]
-    pub package: &'static Package,
-    pub path: Option<PathBuf>,
+/// Una app abierta desde el Finder no hereda el PATH de la terminal.
+const SHARED: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
+
+#[derive(Debug)]
+struct Dirs {
+    /// Los programas incluidos, con sus bibliotecas al lado.
+    included: PathBuf,
+    /// Lo que descarga la app. Todo lo que escriben los motores se queda aquí.
+    data: PathBuf,
 }
 
-pub fn status() -> Vec<Status> {
-    PACKAGES.iter().map(|package| Status { package, path: find(package.id, package.program) }).collect()
+static DIRS: OnceLock<Dirs> = OnceLock::new();
+
+/// Lo llama la app al abrirse, antes de usar ningún motor.
+pub fn setup(included: PathBuf, data: PathBuf) {
+    let _ = DIRS.set(Dirs { included, data });
 }
 
-/// Ruta de `program`, buscando antes en el paquete que instala la app. Una app
-/// abierta desde el Finder no hereda el PATH de la terminal.
-pub fn find(package: &str, program: &str) -> Option<PathBuf> {
-    let file = if cfg!(windows) { format!("{program}.exe") } else { program.to_string() };
-    let known = PACKAGES.iter().find(|p| p.id == package);
-    let mut dirs: Vec<PathBuf> = known.iter().flat_map(|p| p.dirs).map(PathBuf::from).collect();
-    if cfg!(target_os = "macos") {
-        for prefix in ["/opt/homebrew", "/usr/local"] {
-            if let Some(p) = known {
-                dirs.push(format!("{prefix}/opt/{}/bin", p.brew).into());
-            }
-            dirs.push(format!("{prefix}/bin").into());
-        }
-    }
-    if let Some(path) = std::env::var_os("PATH") {
-        dirs.extend(std::env::split_paths(&path));
-    }
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        dirs.push(PathBuf::from(local).join("Microsoft/WinGet/Links"));
-    }
-    dirs.into_iter().map(|d| d.join(&file)).find(|p| p.is_file())
-}
-
-pub fn require(package: &str, program: &str) -> Result<PathBuf> {
-    find(package, program).ok_or_else(|| {
-        let label = PACKAGES.iter().find(|p| p.id == package).map_or(package, |p| p.label);
-        Error::EngineMissing(label.into())
+fn dirs() -> &'static Dirs {
+    // Pruebas y ejemplos: los motores de `scripts/motores` y una carpeta de datos aparte.
+    DIRS.get_or_init(|| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let from = |name: &str, usual: &str| std::env::var_os(name).map_or_else(|| root.join(usual), PathBuf::from);
+        Dirs { included: from("CONVERTBOX_MOTORES", "src-tauri/motores"), data: from("CONVERTBOX_DATOS", "target/datos") }
     })
 }
 
-pub async fn install(id: &str, ctx: &JobContext, on_line: impl FnMut(&str) + Send) -> Result<()> {
-    manage(id, "install", ctx, on_line).await
+/// Donde se guardan los motores activados.
+pub fn activated() -> PathBuf {
+    dirs().data.join("motores")
 }
 
-/// Los sitios de vídeo cambian a menudo, y yt-dlp deja de funcionar si no se actualiza.
-pub async fn upgrade(id: &str, ctx: &JobContext, on_line: impl FnMut(&str) + Send) -> Result<()> {
-    manage(id, "upgrade", ctx, on_line).await
+/// Un programa que necesitan los motores pero no se enseña, como el que ejecuta JavaScript.
+pub fn helper(program: &str) -> PathBuf {
+    dirs().included.join("bin").join(program)
 }
 
-async fn manage(id: &str, action: &str, ctx: &JobContext, on_line: impl FnMut(&str) + Send) -> Result<()> {
-    let package = PACKAGES
-        .iter()
-        .find(|p| p.id == id)
-        .ok_or_else(|| Error::Invalid(format!("Motor desconocido: {id}")))?;
-    let mut cmd;
-    if cfg!(windows) {
-        if package.winget.is_empty() {
-            return Err(Error::Invalid(format!("Descarga {} desde su página oficial.", package.label)));
-        }
-        cmd = runner::command("winget".as_ref());
-        cmd.args([action, "--exact", "--id", package.winget]);
-        cmd.args(["--accept-package-agreements", "--accept-source-agreements"]);
-    } else {
-        let brew = find("", "brew")
-            .ok_or_else(|| Error::Invalid("Hace falta Homebrew (https://brew.sh) para instalar motores.".into()))?;
-        cmd = runner::command(&brew);
-        let kind = if package.cask { "--cask" } else { "--formula" };
-        cmd.args([action, kind, package.brew]).env("HOMEBREW_NO_ANALYTICS", "1");
+/// Un programa del propio sistema.
+pub fn system(program: &str) -> Option<PathBuf> {
+    ["/usr/bin", "/usr/sbin", "/bin"].iter().map(|d| Path::new(d).join(program)).find(|p| p.is_file())
+}
+
+pub fn package(id: &str) -> Option<&'static Package> {
+    PACKAGES.iter().find(|p| p.id == id)
+}
+
+/// Ruta de `program`, que puede no ser el principal del paquete.
+pub fn find(id: &str, program: &str) -> Option<PathBuf> {
+    let package = package(id)?;
+    if package.included {
+        return Some(helper(program)).filter(|p| p.is_file());
     }
-    runner::run(package.label, cmd, ctx, on_line).await
+    own(id, program).or_else(|| package.dirs.iter().map(|d| Path::new(d).join(program)).find(|p| p.is_file()))
+}
+
+/// Ruta de un programa activado desde la app.
+pub fn own(id: &str, program: &str) -> Option<PathBuf> {
+    let inside = match id {
+        "libreoffice" => "LibreOffice.app/Contents/MacOS",
+        "calibre" => "calibre.app/Contents/MacOS",
+        "pandoc" => "bin",
+        _ => "",
+    };
+    // El paquete de yt-dlp le pone este nombre.
+    let program = if id == "ytdlp" { "yt-dlp_macos" } else { program };
+    Some(activated().join(id).join(inside).join(program)).filter(|p| p.is_file())
+}
+
+pub fn require(id: &str, program: &str) -> Result<PathBuf> {
+    find(id, program).ok_or_else(|| Error::EngineMissing(package(id).map_or(id, |p| p.label).into()))
+}
+
+/// Entorno de todos los motores: dónde están sus piezas y dónde pueden escribir.
+/// Así no dejan nada en las carpetas del usuario.
+pub fn environment() -> Vec<(&'static str, OsString)> {
+    let Dirs { included, data } = dirs();
+    let cache = data.join("cache");
+    let ghostscript = ["Resource/Init", "Resource/Font", "iccprofiles"].map(|d| included.join("ghostscript").join(d));
+    vec![
+        ("TESSDATA_PREFIX", included.join("tessdata").into()),
+        ("FONTCONFIG_FILE", included.join("fonts.conf").into()),
+        ("GS_LIB", std::env::join_paths(ghostscript).unwrap_or_default()),
+        ("CALIBRE_CACHE_DIRECTORY", cache.join("calibre").into()),
+        ("XDG_CACHE_HOME", cache.into()),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn todos_los_motores_incluidos_estan() {
+        for p in PACKAGES.iter().filter(|p| p.included) {
+            assert!(find(p.id, p.program).is_some(), "falta {}: ejecuta scripts/motores/motores.py", p.program);
+        }
+        assert!(helper("qjs").is_file() && find("ffmpeg", "ffprobe").is_some());
+        assert!(system("curl").is_some() && find("nada", "nada").is_none());
+    }
 }

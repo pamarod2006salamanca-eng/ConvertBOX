@@ -1,6 +1,6 @@
 //! Ejecuta programas externos: sin shell, con cancelación y lectura en directo.
 
-use crate::{Error, JobContext, Result};
+use crate::{Error, JobContext, Result, locate};
 use std::{collections::VecDeque, ffi::OsStr, path::Path, process::Stdio};
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, BufReader},
@@ -13,7 +13,7 @@ pub fn command(program: &Path) -> Command {
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     // Ajuste solo para esta app: está en `src-tauri/Info.plist`.
-    cmd.env_remove("MallocLargeCache");
+    cmd.env_remove("MallocLargeCache").envs(locate::environment());
     // Grupo propio, para poder detener también a los programas que lance.
     #[cfg(unix)]
     cmd.process_group(0);

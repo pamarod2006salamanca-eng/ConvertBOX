@@ -84,7 +84,7 @@ h1 { font-size: 22px; font-weight: 660; letter-spacing: -0.02em; margin: 0 auto 
 
 .files { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 0 10px; padding: 4px 16px; list-style: none; }
 .files li {
-  display: grid; grid-template-columns: minmax(0, 1fr) 300px 136px 24px; align-items: center; gap: 14px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px 178px 24px; align-items: center; gap: 14px;
   padding: 10px 0; border-top: 1px solid var(--line);
 }
 .files li:first-child { border-top: 0; }
@@ -103,7 +103,7 @@ h1 { font-size: 22px; font-weight: 660; letter-spacing: -0.02em; margin: 0 auto 
 .name small, .result { color: var(--muted); }
 .name small, .status { font-variant-numeric: tabular-nums; }
 
-.route { display: grid; grid-template-columns: 92px 1fr 122px; align-items: center; gap: 10px; }
+.route { display: grid; grid-template-columns: 84px 1fr 144px; align-items: center; gap: 10px; }
 .route b { --kind: #d9d4c4; justify-self: end; padding: 3px 9px; border-radius: 99px; background: var(--kind); color: #14181a; font-size: 12px; font-weight: 620; line-height: 1.25; text-align: center; }
 .route [data-kind="video"] { --kind: #c8f542; }
 .route [data-kind="audio"] { --kind: #5fe6dd; }
@@ -116,7 +116,7 @@ h1 { font-size: 22px; font-weight: 660; letter-spacing: -0.02em; margin: 0 auto 
 .route.unknown { display: block; color: var(--muted); text-align: right; }
 
 /* En una ventana estrecha manda el nombre del archivo. */
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .app { grid-template-columns: 172px 1fr; }
   .files li { grid-template-columns: minmax(0, 1fr) 216px 100px 24px; gap: 10px; }
   .route { grid-template-columns: 74px 1fr 100px; gap: 7px; }
@@ -136,7 +136,7 @@ h1 { font-size: 22px; font-weight: 660; letter-spacing: -0.02em; margin: 0 auto 
 @keyframes flow { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .arrow.waiting::before { animation: none; transform: translateX(75%); } }
 
-.status { display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; color: var(--muted); }
+.status { display: flex; gap: 2px 8px; white-space: nowrap; justify-content: flex-end; align-items: baseline; color: var(--muted); }
 .failed .status { color: var(--bad); }
 /* Un menú con aspecto de enlace, como las demás acciones de la fila. */
 select.next { height: auto; width: 88px; padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--accent-ink); font-weight: 560; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
@@ -158,6 +158,8 @@ select:disabled { opacity: .55; }
 .link { border: 0; background: none; padding: 0; color: var(--accent-ink); font-weight: 560; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .primary { height: 34px; padding: 0 18px; border: 0; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-weight: 640; white-space: nowrap; box-shadow: inset 0 1px 0 rgb(255 255 255 / .65), inset 0 -1px 0 rgb(0 0 0 / .12); }
 .primary:hover:not(:disabled) { background: var(--accent-hover); }
+.danger { height: 34px; padding: 0 18px; border: 0; border-radius: 99px; background: light-dark(#c62f2f, #d64545); color: #fff; font-weight: 640; white-space: nowrap; }
+.danger:hover { background: light-dark(#ad2424, #e05555); }
 .primary:disabled { background: var(--control); color: var(--muted); box-shadow: inset 0 0 0 1px var(--edge); }
 
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: auto; padding: 11px 12px; }
@@ -295,6 +297,11 @@ aside .segmented button { flex: 1; padding-inline: 6px; }
 /* IA */
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 10px; padding: 14px 16px; }
 .notice p { flex: 1; min-width: 260px; margin: 0; font-variant-numeric: tabular-nums; }
+.notice strong { font-weight: 620; }
+.notice .bad, .engines small .bad { color: var(--bad); }
+.notice .bad { display: block; margin-top: 4px; white-space: pre-wrap; user-select: text; }
+.notice .check { display: flex; align-items: center; gap: 8px; width: 100%; color: var(--muted); }
+.notice .check input { margin: 0; accent-color: var(--accent-ink); }
 .notice progress { width: 100%; height: 4px; accent-color: var(--accent-ink); }
 .ai .results:has(~ .result-view) { max-height: 132px; }
 .segmented [role="checkbox"][aria-checked="true"] { color: var(--accent-ink); font-weight: 600; }

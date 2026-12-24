@@ -504,7 +504,7 @@ async fn compress(pdf: &Path, level: Level, info: &Info, dir: &Path, ctx: &JobCo
     ctx.progress(0.2);
 
     if !info.form {
-        let mut cmd = runner::command(&locate::require("ghostscript", locate::GHOSTSCRIPT)?);
+        let mut cmd = runner::command(&locate::require("ghostscript", "gs")?);
         let preset = match level {
             Level::Screen => "screen",
             Level::Balanced => "ebook",
@@ -648,7 +648,7 @@ impl Scan {
         cmd.args(["-c", "textonly_pdf=1", "pdf", "tsv"]).env("OMP_THREAD_LIMIT", "1");
         runner::run("Tesseract", cmd, ctx, |_| {}).await.map_err(|e| match e {
             Error::Engine { detail, .. } if detail.contains("loading language") => {
-                Error::Invalid("A Tesseract le falta ese idioma. Vuelve a instalarlo desde la pantalla Motores.".into())
+                Error::Invalid("Ese idioma no está disponible para leer documentos.".into())
             }
             e => e,
         })?;

@@ -4,6 +4,7 @@ import { Batch, useBatch } from "./Batch";
 import { Choice } from "./Choice";
 import { JobRow } from "./JobRow";
 import { AUDIO, LIMITS, limitName, linksIn, listRequests } from "./links";
+import { Activate, useMotors } from "./motors";
 import { useSetting } from "./Settings";
 
 interface Row {
@@ -14,19 +15,20 @@ interface Row {
   outDir: string | null;
 }
 
-export function Download({ pasted, enginesVersion, goToEngines }: {
+export function Download({ pasted }: {
   /** Enlace pegado en cualquier parte de la app. */
   pasted: { link: string } | null;
-  enginesVersion: number;
-  goToEngines: () => void;
 }) {
   const [mode, setMode] = useState<"one" | "many">("one");
   const [link, setLink] = useState("");
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [updating, setUpdating] = useState(false);
-  const [missing, setMissing] = useState<string[]>([]);
+  const { engines, active, activate, errors } = useMotors();
+  const engine = engines.find((e) => e.id === "ytdlp");
+  // Mientras se pone al día, el anterior sigue en su sitio.
+  const updating = "ytdlp" in active;
+  const missing = !!engine && !engine.path;
   const [rows, setRows] = useState<Row[]>([]);
   const [jobs, setJobs] = useState<Record<number, Job>>({});
   const [kind, setKind] = useState<"video" | "audio">("video");
@@ -44,9 +46,6 @@ export function Download({ pasted, enginesVersion, goToEngines }: {
   const batch = useBatch(setError);
 
   useEffect(() => on<{ id: number } & Job>("job", ({ id, ...job }) => setJobs((old) => ({ ...old, [id]: job as Job }))), []);
-  useEffect(() => {
-    void api.engines().then((all) => setMissing(all.filter((e) => ["ytdlp", "deno", "ffmpeg"].includes(e.id) && !e.path).map((e) => e.label)));
-  }, [enginesVersion]);
 
   async function look(url: string, wholeList = false) {
     if (!url.trim()) return;
@@ -81,19 +80,21 @@ export function Download({ pasted, enginesVersion, goToEngines }: {
     if (!pasted) return;
     setMode("one");
     setLink(pasted.link);
-    void look(pasted.link);
+    if (!missing) void look(pasted.link);
   }, [pasted]);
 
-  async function update() {
-    setUpdating(true);
+  // Al terminar de activarse o de ponerse al día, sigue con el enlace escrito.
+  const resume = useRef(false);
+  useEffect(() => {
+    if (updating || !resume.current) return;
+    resume.current = false;
+    if (errors.ytdlp) setError(errors.ytdlp);
+    else if (!missing && mode === "one" && link) void look(link);
+  }, [updating, missing]);
+  function update() {
+    resume.current = true;
     setError(null);
-    try {
-      await api.upgradeEngine("ytdlp");
-      if (link) await look(link);
-    } catch (e) {
-      setError(String(e));
-    }
-    setUpdating(false);
+    activate("ytdlp");
   }
 
   async function start(requests: DownloadRequest[], quality: string | null, dir = outDir) {
@@ -144,7 +145,7 @@ export function Download({ pasted, enginesVersion, goToEngines }: {
         : section.end - section.start < 0.5
           ? "«Hasta» tiene que ir después de «Desde»."
           : null;
-  const outdated = error?.includes("Actualiza yt-dlp") || rows.some((r) => ((j) => j.state === "failed" && j.error.includes("Actualiza yt-dlp"))(jobOf(r)));
+  const outdated = error?.includes("Pon al día el motor YouTube") || rows.some((r) => ((j) => j.state === "failed" && j.error.includes("Pon al día el motor YouTube"))(jobOf(r)));
 
   const folder = (
     <label>
@@ -182,7 +183,7 @@ export function Download({ pasted, enginesVersion, goToEngines }: {
         />
       </div>
 
-      {mode === "many" && <Batch batch={batch} disabled={missing.length > 0} folder={folder} onError={setError} onStart={start} />}
+      {mode === "many" && <Batch batch={batch} disabled={missing} folder={folder} onError={setError} onStart={start} />}
       <form
         className="link-form"
         hidden={mode !== "one"}
@@ -200,7 +201,7 @@ export function Download({ pasted, enginesVersion, goToEngines }: {
           autoCapitalize="off"
           autoCorrect="off"
           value={link}
-          disabled={missing.length > 0}
+          disabled={missing}
           onChange={(e) => setLink(e.target.value)}
           onPaste={(e) => {
             const text = e.clipboardData.getData("text").trim();
@@ -213,24 +214,27 @@ export function Download({ pasted, enginesVersion, goToEngines }: {
               return;
             }
             setLink(text);
-            void look(text);
+            if (!missing) void look(text);
           }}
         />
-        <button className={preview ? "secondary" : "primary"} disabled={!link.trim() || loading || missing.length > 0}>
+        <button className={preview ? "secondary" : "primary"} disabled={!link.trim() || loading || missing}>
           {loading ? "Buscando…" : "Buscar"}
         </button>
       </form>
 
-      {missing.length > 0 && (
-        <p className="hint">
-          Para descargar hace falta instalar {missing.join(" y ")}.{" "}
-          <button className="link" onClick={goToEngines}>Ir a Motores</button>
-        </p>
+      {missing && (
+        <Activate
+          id="ytdlp"
+          what="Los vídeos se descargan"
+          then={mode === "one" && link.trim() ? " y buscar" : ""}
+          onActivate={() => (resume.current = true)}
+          onCancel={() => (resume.current = false)}
+        />
       )}
       {error && <p className="error" role="alert">{error}</p>}
       {outdated && (
         <p className="hint">
-          <button className="link" disabled={updating} onClick={update}>{updating ? "Actualizando yt-dlp…" : "Actualizar yt-dlp"}</button>
+          <button className="link" disabled={updating} onClick={update}>{updating ? "Poniéndolo al día…" : "Poner al día el motor YouTube"}</button>
         </p>
       )}
 

@@ -18,7 +18,9 @@ use transmuta_core::{
 };
 
 static CONVERTER: LazyLock<Arc<Converter>> = LazyLock::new(Default::default);
-const PDFTOTEXT: &str = "/Applications/calibre.app/Contents/utils.app/Contents/MacOS/pdftotext";
+fn pdftotext() -> PathBuf {
+    locate::activated().join("calibre/calibre.app/Contents/utils.app/Contents/MacOS/pdftotext")
+}
 /// Un nombre lleno de caracteres que los programas interpretan.
 const RARO: &str = "@100% [año] -x.pdf";
 
@@ -77,7 +79,7 @@ async fn one(path: &Path, action: Action, out: &Path) -> Result<PathBuf, Error> 
 }
 
 fn text(pdf: &Path) -> Vec<String> {
-    let out = Command::new(PDFTOTEXT).args(["-layout"]).arg(pdf).arg("-").output().unwrap();
+    let out = Command::new(pdftotext()).args(["-layout"]).arg(pdf).arg("-").output().unwrap();
     assert!(out.status.success(), "{pdf:?}: {}", String::from_utf8_lossy(&out.stderr));
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     text.strip_suffix('\u{c}').unwrap_or(&text).split('\u{c}').map(|p| p.trim().to_string()).collect()
@@ -199,7 +201,7 @@ async fn contrasenas() {
     let open = info(locked.clone(), Some(key)).await;
     assert_eq!((open.access, open.pages, open.encrypted), (Access::Full, 2, true));
     // Otro lector tampoco lo abre sin ella.
-    assert!(!Command::new(PDFTOTEXT).arg(&locked).arg("-").output().unwrap().status.success());
+    assert!(!Command::new(pdftotext()).arg(&locked).arg("-").output().unwrap().status.success());
 
     for (password, expected) in [(None, "tiene contraseña"), (Some("mala"), "no es correcta")] {
         let e = run(vec![source(&locked, password)], Action::Unlock, out.path()).await.unwrap_err();
@@ -254,7 +256,7 @@ async fn imagenes_y_texto() {
 
 /// Dónde está una palabra, en puntos desde arriba a la izquierda.
 fn position(pdf: &Path, word: &str) -> (f32, f32) {
-    let xml = String::from_utf8(Command::new(PDFTOTEXT).arg("-bbox").arg(pdf).arg("-").output().unwrap().stdout).unwrap();
+    let xml = String::from_utf8(Command::new(pdftotext()).arg("-bbox").arg(pdf).arg("-").output().unwrap().stdout).unwrap();
     let line = xml.lines().find(|l| l.contains(&format!(">{word}<"))).unwrap_or_else(|| panic!("falta «{word}» en {xml}"));
     let value = |key: &str| line.split_once(&format!("{key}=\"")).unwrap().1.split('"').next().unwrap().parse().unwrap();
     (value("xMin"), value("yMax"))
@@ -297,7 +299,7 @@ async fn reconocer_texto() {
     let e = one(&file, Action::Ocr { languages: "spa".into() }, out.path()).await.unwrap_err();
     assert!(e.to_string().contains("ya tiene texto"), "{e}");
     let e = one(&doc, Action::Ocr { languages: "xx9".into() }, out.path()).await.unwrap_err();
-    assert!(e.to_string().contains("falta ese idioma"), "{e}");
+    assert!(e.to_string().contains("no está disponible"), "{e}");
     // También con la foto suelta.
     let photo = one(&dir.path().join("foto2.png"), Action::Ocr { languages: "spa".into() }, out.path()).await.unwrap();
     assert!(text(&photo)[0].contains("Hoja 2"));

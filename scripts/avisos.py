@@ -10,7 +10,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 EXTRA = RAIZ / "scripts/avisos"
 DESTINO = "aarch64-apple-darwin"
-ES_AVISO = re.compile(r"^(un)?licen[cs]e|^copying|^notice|^patents|^authors$", re.I)
+ES_AVISO = re.compile(r"^(un)?licen[cs]e|^copying|^notice|^patents|^authors$|^l?gpl", re.I)
 CODIGO = (".rs", ".c", ".h", ".js", ".ts", ".html", ".toml", ".json", ".spdx", ".py")
 MIT = """Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -74,8 +74,26 @@ def piezas():
         yield f"{nombre} {p['version']}", licencia, f"https://crates.io/crates/{nombre}/{p['version']}", avisos
 
 
+def motores():
+    """Los programas incluidos y sus bibliotecas. Antes hay que ejecutar scripts/motores/motores.py."""
+    obra = Path(os.environ.get("MOTORES_OBRA", Path.home() / "Library/Caches/convertbox-motores"))
+    piezas = json.loads(lee(RAIZ / "scripts/motores/piezas.json"))
+    propio = lambda nombre, carpeta: [lee(EXTRA / f"{nombre}.txt")] if (EXTRA / f"{nombre}.txt").exists() else textos(carpeta, "")
+    for nombre, carpeta in (("ffmpeg", "obra/ffmpeg"), ("imagemagick", "obra/imagemagick")):
+        p = piezas["compiladas"][nombre]
+        # Del código completo, solo los textos de la carpeta principal.
+        avisos = [lee(f) for f in sorted((obra / carpeta).iterdir()) if f.is_file() and ES_AVISO.match(f.name)]
+        yield f"{nombre} {p['version']}", p["licencia"], p["web"], avisos
+    for nombre in json.loads(lee(obra / "usadas.json")):
+        p = piezas["formulas"][nombre]
+        yield f"{nombre} {p['version']}", p["licencia"], p["web"], propio(nombre, obra / "paquetes" / nombre)
+    p = piezas["sueltos"]["7zz"]
+    yield f"7-Zip {p['version']}", p["licencia"], p["web"], [lee(obra / "obra/7zz/License.txt")]
+    yield "tessdata_fast", "Apache-2.0", "https://github.com/tesseract-ocr/tessdata_fast", [lee(EXTRA / "tessdata.txt")]
+
+
 def main():
-    lista = list(piezas())
+    lista = [*motores(), *piezas()]
     if faltan := [n for n, _, _, avisos in lista if not avisos]:
         sys.exit("Sin texto de licencia: " + ", ".join(faltan))
     grupos = {}
@@ -88,9 +106,13 @@ def main():
         "AVISOS DE TERCEROS DE CONVERTBOX", "",
         "ConvertBOX lleva dentro las piezas libres de esta lista. Cada una es de sus",
         "autores y conserva su licencia, que está más abajo. El código fuente de cada",
-        "una, sin cambios, está en la dirección que la acompaña.", "",
-        "FFmpeg, LibreOffice y los demás motores no vienen con la app: se instalan",
-        "aparte, cada uno con su licencia.", "", raya, "PIEZAS", raya, "",
+        "una está en la dirección que la acompaña. El de los programas incluidos con",
+        "licencia GPL, AGPL, LGPL o MPL, en la versión exacta, con sus parches y la",
+        "forma de compilarlos, se descarga junto a la app:",
+        "https://github.com/pamarod2006salamanca-eng/ConvertBOX/releases/tag/actualizador", "",
+        "ConvertBOX los ejecuta como programas aparte, desde Contents/Resources/motores.",
+        "yt-dlp, Pandoc, LibreOffice y Calibre no vienen con la app: se descargan de sus",
+        "webs oficiales al activarlos, cada uno con su licencia.", "", raya, "PIEZAS", raya, "",
         *(f"{n} ({l})\n    {u}" for n, l, u, _ in lista), "",
     ]
     for texto, nombres in grupos.values():

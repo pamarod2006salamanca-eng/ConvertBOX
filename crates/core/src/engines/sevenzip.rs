@@ -75,7 +75,7 @@ impl Engine for SevenZip {
 }
 
 fn program() -> Result<PathBuf> {
-    locate::require("sevenzip", if cfg!(windows) { "7z" } else { "7zz" })
+    locate::require("sevenzip", "7zz")
 }
 
 /// Prepara un RAR junto con sus otras partes, si las tiene: «x.part2.rar»… o,

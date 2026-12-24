@@ -19,6 +19,9 @@ gh auth status >/dev/null 2>&1 || falla "Entra antes en GitHub con: gh auth logi
 sed -i '' "s/^version = \".*\"/version = \"$version\"/" Cargo.toml
 npm version "$version" --no-git-tag-version --allow-same-version >/dev/null
 npm ci --silent
+python3 scripts/motores/motores.py
+fuentes="target/publicar/$(python3 scripts/motores/motores.py --nombre-fuentes)"
+[ -f "$fuentes" ] || python3 scripts/motores/motores.py --fuentes
 python3 scripts/avisos.py # con las piezas de esta versión
 cargo test --workspace --lib --bins
 
@@ -32,7 +35,8 @@ CI=true npm run tauri build -- --bundles app,dmg --config '{"bundle":{"createUpd
 ! strings -a target/release/ConvertBOX | grep -qF "$HOME" || falla "El programa contiene rutas de este Mac."
 
 sale="target/publicar/$version"; rm -rf "$sale"; mkdir -p "$sale"
-cp "target/release/bundle/dmg/ConvertBOX_${version}_aarch64.dmg" "$sale/"
+# Con esta compresión ocupa un tercio menos. La abre cualquier macOS desde el 10.15.
+hdiutil convert -quiet "target/release/bundle/dmg/ConvertBOX_${version}_aarch64.dmg" -format ULMO -o "$sale/ConvertBOX_${version}_aarch64.dmg"
 cp target/release/bundle/macos/ConvertBOX.app.tar.gz "$sale/ConvertBOX_${version}_aarch64.app.tar.gz"
 nota="$(cat scripts/nota-version.md)"
 nota="${nota//\{VERSION\}/$version}"; nota="${nota//\{REPO\}/$repo}"; nota="${nota//\{NOVEDADES\}/$notas}"
@@ -57,6 +61,8 @@ git diff --cached --quiet || git commit -q -m "Versión $version"
 git tag "v$version"
 git push -q origin main "v$version"
 # El paquete para actualizar va aparte y antes: así la página de la versión solo enseña el instalador.
+gh release view actualizador --repo "$repo" --json assets --jq '.assets[].name' | grep -qxF "$(basename "$fuentes")" ||
+  gh release upload actualizador --repo "$repo" "$fuentes"
 gh release upload actualizador --repo "$repo" --clobber "$sale/ConvertBOX_${version}_aarch64.app.tar.gz"
 gh release create "v$version" --repo "$repo" --title "ConvertBOX $version" --notes-file "$sale/nota.md" \
   "$sale/ConvertBOX_${version}_aarch64.dmg#Instalador para Mac con chip Apple (M1 o posterior)" \

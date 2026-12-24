@@ -17,7 +17,9 @@ use transmuta_core::{
 };
 
 static CONVERTER: LazyLock<Arc<Converter>> = LazyLock::new(Default::default);
-const PDFTOTEXT: &str = "/Applications/calibre.app/Contents/utils.app/Contents/MacOS/pdftotext";
+fn pdftotext() -> PathBuf {
+    locate::activated().join("calibre/calibre.app/Contents/utils.app/Contents/MacOS/pdftotext")
+}
 const PAGES: usize = 400;
 
 const TEXTO: &str = "\
@@ -69,7 +71,7 @@ async fn run(sources: Vec<Source>, action: Action, out: &Path, ctx: &JobContext)
 
 /// Número de la frase «Hoja N» de cada página.
 fn sheets(pdf: &Path) -> Vec<usize> {
-    let out = Command::new(PDFTOTEXT).arg(pdf).arg("-").output().unwrap();
+    let out = Command::new(pdftotext()).arg(pdf).arg("-").output().unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
     text.split("Hoja ").skip(1).map(|p| p.split_whitespace().next().unwrap().parse().unwrap()).collect()
 }

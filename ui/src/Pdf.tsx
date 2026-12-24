@@ -25,13 +25,13 @@ interface Row {
 }
 
 const TOOLS = [
-  { id: "merge", label: "Unir", engines: ["qpdf"] },
-  { id: "organize", label: "Organizar", engines: ["qpdf", "mupdf"] },
-  { id: "split", label: "Dividir", engines: ["qpdf", "mupdf"] },
-  { id: "compress", label: "Comprimir", engines: ["qpdf", "ghostscript", "mupdf"] },
-  { id: "password", label: "Contraseña", engines: ["qpdf"] },
-  { id: "images", label: "Imágenes", engines: ["qpdf", "mupdf"] },
-  { id: "text", label: "Texto", engines: ["qpdf", "mupdf"] },
+  { id: "merge", label: "Unir" },
+  { id: "organize", label: "Organizar" },
+  { id: "split", label: "Dividir" },
+  { id: "compress", label: "Comprimir" },
+  { id: "password", label: "Contraseña" },
+  { id: "images", label: "Imágenes" },
+  { id: "text", label: "Texto" },
 ] as const;
 type Tool = (typeof TOOLS)[number]["id"];
 
@@ -43,7 +43,7 @@ const LANGUAGES = [
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function Pdf({ active, incoming, enginesVersion, goToEngines }: { active: boolean; incoming: string[]; enginesVersion: number; goToEngines: () => void }) {
+export function Pdf({ active, incoming }: { active: boolean; incoming: string[] }) {
   const [docs, setDocs] = useState<Doc[]>([]);
   const [tool, setTool] = useState<Tool>("merge");
   const [current, setCurrent] = useState<string | null>(null);
@@ -51,7 +51,6 @@ export function Pdf({ active, incoming, enginesVersion, goToEngines }: { active:
   const [jobs, setJobs] = useState<Record<number, Job>>({});
   const [outDir, setOutDir] = useSetting("outDir");
   const [error, setError] = useState<string | null>(null);
-  const [absent, setAbsent] = useState<{ id: string; label: string }[]>([]);
 
   const [splitBy, setSplitBy] = useState<"every" | "ranges">("every");
   const [every, setEvery] = useState(1);
@@ -68,7 +67,6 @@ export function Pdf({ active, incoming, enginesVersion, goToEngines }: { active:
   const dragging = useDrop(active, (paths) => void add(paths));
   useEffect(() => void add(incoming), [incoming]);
   useEffect(() => on<{ id: number } & Job>("job", ({ id, ...job }) => setJobs((old) => ({ ...old, [id]: job as Job }))), []);
-  useEffect(() => void api.engines().then((all) => setAbsent(all.filter((e) => !e.path))), [enginesVersion]);
 
   const update = (path: string, change: Partial<Doc>) => setDocs((old) => old.map((d) => (d.path === path ? { ...d, ...change } : d)));
 
@@ -127,8 +125,6 @@ export function Pdf({ active, incoming, enginesVersion, goToEngines }: { active:
   const waiting = docs.find((d) => d.isPdf && (d.error || (d.info && d.info.access !== "full")));
   const ready = docs.filter(works);
   const shown = usesPages ? (ready.find((d) => d.path === current) ?? ready[0]) : undefined;
-  const needed: readonly string[] = [...TOOLS.find((t) => t.id === tool)!.engines, ...(reads ? ["tesseract"] : [])];
-  const missing = absent.filter((e) => needed.includes(e.id));
 
   function action(d?: Doc): PdfAction {
     switch (tool) {
@@ -243,12 +239,6 @@ export function Pdf({ active, incoming, enginesVersion, goToEngines }: { active:
       )}
 
       {error && <p className="error" role="alert">{error}</p>}
-      {missing.length > 0 && (
-        <p className="hint">
-          Para esto hace falta instalar {missing.map((e) => e.label).join(" y ")}.{" "}
-          <button className="link" onClick={goToEngines}>Ir a Motores</button>
-        </p>
-      )}
       {tool === "merge" && waiting && (
         <p className="hint">Para unirlos, abre «{waiting.name}» con su contraseña o quítalo de la lista.</p>
       )}
@@ -352,7 +342,7 @@ export function Pdf({ active, incoming, enginesVersion, goToEngines }: { active:
           {outDir && <button className="quiet" onClick={() => setOutDir(null)} aria-label="Volver a la misma carpeta">✕</button>}
         </label>
         <span className="spacer" />
-        <button className="primary" disabled={!enough || missing.length > 0} onClick={go}>{verb}</button>
+        <button className="primary" disabled={!enough} onClick={go}>{verb}</button>
       </footer>
     </div>
   );

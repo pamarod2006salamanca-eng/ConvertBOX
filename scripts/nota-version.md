@@ -2,7 +2,7 @@
 
 | Tu equipo | Archivo |
 |---|---|
-| **Mac con chip Apple** (M1 o posterior), macOS 13.4 o posterior | [**ConvertBOX_{VERSION}_aarch64.dmg**](https://github.com/{REPO}/releases/download/v{VERSION}/ConvertBOX_{VERSION}_aarch64.dmg) |
+| **Mac con chip Apple** (M1 o posterior), macOS 15 o posterior | [**ConvertBOX_{VERSION}_aarch64.dmg**](https://github.com/{REPO}/releases/download/v{VERSION}/ConvertBOX_{VERSION}_aarch64.dmg) |
 
 De momento es la única versión: no funciona en Mac con Intel ni en Windows.
 

@@ -54,10 +54,12 @@
       "icons/ConvertBOX.icon"
     ],
     "resources": {
-      "../AVISOS-DE-TERCEROS.txt": "AVISOS-DE-TERCEROS.txt"
+      "../AVISOS-DE-TERCEROS.txt": "AVISOS-DE-TERCEROS.txt",
+      "../LICENSE": "LICENSE",
+      "motores": "motores"
     },
     "macOS": {
-      "minimumSystemVersion": "13.4",
+      "minimumSystemVersion": "15.0",
       "signingIdentity": "-"
     },
     "fileAssociations": [

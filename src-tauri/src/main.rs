@@ -5,6 +5,8 @@ mod history;
 #[cfg(target_os = "macos")]
 mod menu;
 mod settings;
+#[cfg(target_os = "macos")]
+mod uninstall;
 mod update;
 
 use base64::{Engine as _, prelude::BASE64_STANDARD as BASE64};
@@ -27,7 +29,7 @@ use transmuta_core::{
     convert::{Converter, Target},
     detect,
     formats::Format,
-    locate,
+    locate, output, packages,
     queue::{Event, Queue, Request, State as JobState},
     tools::{
         ai::{self, Ai},
@@ -333,22 +335,41 @@ async fn pick_folder(app: AppHandle) -> Option<PathBuf> {
 }
 
 #[tauri::command(async)]
-fn engines() -> Vec<locate::Status> {
-    locate::status()
+fn engines() -> Vec<packages::Status> {
+    packages::status()
+}
+
+/// Devuelve un trabajo, como las descargas. No queda en el historial.
+#[tauri::command]
+async fn activate_engine(id: String, queue: State<'_, Queue>) -> Result<u64, ()> {
+    Ok(queue.spawn(move |ctx| async move { packages::install(&id, &ctx).await.map(|()| vec![]) }))
 }
 
 #[tauri::command]
-async fn install_engine(id: String, app: AppHandle) -> Result<(), String> {
-    locate::install(&id, &JobContext::silent(), |line| drop(app.emit("install", line)))
-        .await
-        .map_err(|e| e.to_string())
+async fn remove_engine(id: String, queue: State<'_, Queue>) -> Result<(), String> {
+    idle(&queue)?;
+    packages::remove(&id).await.map_err(|e| e.to_string())
 }
 
+/// Quita los motores activados, los modelos de IA o ambos.
 #[tauri::command]
-async fn upgrade_engine(id: String, app: AppHandle) -> Result<(), String> {
-    locate::upgrade(&id, &JobContext::silent(), |line| drop(app.emit("install", line)))
-        .await
-        .map_err(|e| e.to_string())
+async fn free_space(engines: bool, models: bool, queue: State<'_, Queue>, ai: State<'_, Arc<Ai>>) -> Result<(), String> {
+    idle(&queue)?;
+    if engines {
+        packages::remove_all().await.map_err(|e| e.to_string())?;
+    }
+    if models {
+        ai.models.remove().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Un motor que se está usando no se puede quitar.
+fn idle(queue: &Queue) -> Result<(), String> {
+    match queue.active() {
+        0 => Ok(()),
+        _ => Err("Hay trabajos en marcha. Espera a que terminen o cancélalos.".into()),
+    }
 }
 
 /// Abre un resultado con su programa. Solo lo que está en el historial: la ventana
@@ -432,6 +453,15 @@ fn notify_if_away(app: &AppHandle) {
 }
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    if uninstall::run_if_asked() {
+        return;
+    }
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    let temporary = uninstall::own_temporary(&context.config().identifier);
+    #[cfg(not(target_os = "macos"))]
+    let temporary: Option<PathBuf> = None;
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(menu::build);
@@ -443,6 +473,8 @@ fn main() {
         .manage(update::Found::default())
         .setup(|app| {
             let handle = app.handle().clone();
+            locate::setup(app.path().resource_dir()?.join("motores"), app.path().app_data_dir()?);
+            std::thread::spawn(packages::sweep);
             app.manage(Pending::default());
             app.manage(Estimating::default());
             let store = Store::open(app.path().app_data_dir()?.join("ajustes.json"));
@@ -458,11 +490,19 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, edit_join, ai_status, ai_download, ai_run, ai_text, reveal, open_result, show_licenses, take_opened, clipboard::copied, history, clear_history, settings, set_settings, update::version, update::check_update, update::install_update
+            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, activate_engine, remove_engine, free_space, uninstall::uninstall_info, uninstall::uninstall, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, edit_join, ai_status, ai_download, ai_run, ai_text, reveal, open_result, show_licenses, take_opened, clipboard::copied, history, clear_history, settings, set_settings, update::version, update::check_update, update::install_update
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("no se pudo abrir la ventana")
-        .run(|_app, _event| {
+        .run(move |_app, _event| {
+            // Nada a medias, ni en las carpetas del usuario ni en la temporal.
+            if let tauri::RunEvent::Exit = _event {
+                output::clean_up();
+                packages::clean_up();
+                if let Some(dir) = &temporary {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = _event {
                 let files = urls.iter().filter_map(|u| u.to_file_path().ok());

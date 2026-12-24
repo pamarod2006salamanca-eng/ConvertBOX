@@ -38,14 +38,13 @@ type Behind = (typeof BACKDROPS)[number][0];
 
 const isSubtitle = (path: string) => /\.(srt|vtt|ass)$/i.test(path);
 
-export function Ai({ active, incoming, enginesVersion, goToEngines }: { active: boolean; incoming: string[]; enginesVersion: number; goToEngines: () => void }) {
+export function Ai({ active, incoming }: { active: boolean; incoming: string[] }) {
   const [items, setItems] = useState<Item[]>([]);
   const [tool, setTool] = useState<Tool>("transcribe");
   const [rows, setRows] = useState<Row[]>([]);
   const [jobs, setJobs] = useState<Record<number, Job>>({});
   const [outDir, setOutDir] = useSetting("outDir");
   const [error, setError] = useState<string | null>(null);
-  const [absent, setAbsent] = useState<{ id: string; label: string }[]>([]);
   const [status, setStatus] = useState<AiStatus | null>(null);
   /** Trabajo que descarga cada modelo. */
   const [fetching, setFetching] = useState<Record<string, number>>({});
@@ -67,8 +66,10 @@ export function Ai({ active, incoming, enginesVersion, goToEngines }: { active: 
   const dragging = useDrop(active, (paths) => void add(paths));
   useEffect(() => void add(incoming), [incoming]);
   useEffect(() => on<{ id: number } & Job>("job", ({ id, ...job }) => setJobs((old) => ({ ...old, [id]: job as Job }))), []);
-  useEffect(() => void api.engines().then((all) => setAbsent(all.filter((e) => !e.path))), [enginesVersion]);
-  useEffect(() => void api.aiStatus().then(setStatus, (e) => setError(String(e))), []);
+  // Al volver, por si se han quitado los modelos desde Motores.
+  useEffect(() => {
+    if (active || !status) void api.aiStatus().then(setStatus, (e) => setError(String(e)));
+  }, [active]);
 
   // Un modelo recién descargado ya se puede usar.
   useEffect(() => {
@@ -118,8 +119,6 @@ export function Ai({ active, incoming, enginesVersion, goToEngines }: { active: 
   const ready = items.filter((i) => ACCEPTS[tool].kinds.includes(i.category));
   const fast = mode === "fast" && !!status?.fast;
   const listens = tool === "transcribe" || (tool === "subtitle" && !subtitles);
-  const needed = [...(tool === "background" || tool === "text" ? [] : ["ffmpeg"]), ...(listens ? ["whisper"] : [])];
-  const missing = absent.filter((e) => needed.includes(e.id));
   const model = status?.models.find((m) => m.id === (listens ? "voz" : tool === "background" && !fast ? "fondo" : ""));
   const lacking = model && !model.ready ? model : null;
   const download = lacking ? fetching[lacking.id] : undefined;
@@ -251,12 +250,6 @@ export function Ai({ active, incoming, enginesVersion, goToEngines }: { active: 
       )}
 
       {error && <p className="error" role="alert">{error}</p>}
-      {missing.length > 0 && (
-        <p className="hint">
-          Para esto hace falta instalar {missing.map((e) => e.label).join(" y ")}.{" "}
-          <button className="link" onClick={goToEngines}>Ir a Motores</button>
-        </p>
-      )}
       {lacking && (
         <div className="notice">
           <p>
@@ -379,7 +372,7 @@ export function Ai({ active, incoming, enginesVersion, goToEngines }: { active: 
           {outDir && <button className="quiet" onClick={() => setOutDir(null)} aria-label="Volver a la misma carpeta">✕</button>}
         </label>
         <span className="spacer" />
-        <button className="primary" disabled={!enough || !status || !!lacking || missing.length > 0} onClick={go}>
+        <button className="primary" disabled={!enough || !status || !!lacking} onClick={go}>
           {TOOLS.find(([id]) => id === tool)![1]}{many}
         </button>
       </footer>

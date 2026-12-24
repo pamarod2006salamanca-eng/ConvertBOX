@@ -1,6 +1,6 @@
 //! Descargas por enlace con yt-dlp. Sin cuentas, sin cookies y sin saltar DRM.
 
-use crate::{Error, JobContext, Result, convert::Converter, locate, output, runner, tools::edit};
+use crate::{Error, JobContext, Result, convert::Converter, locate, output, packages, runner, tools::edit};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -156,6 +156,7 @@ impl Downloader {
     /// Mira qué hay en un enlace. Con `whole_list`, la lista de la que forma parte.
     pub async fn preview(&self, link: &str, whole_list: bool, ctx: &JobContext) -> Result<Preview> {
         let url = check_link(link)?;
+        let _using = packages::in_use().await;
         let (json, info) = read(&url, whole_list, ctx).await?;
         let preview = describe(&info, &url)?;
         if let Preview::Video { url, .. } = &preview {
@@ -182,6 +183,7 @@ impl Downloader {
             slot = self.slots.acquire() => slot.expect("el semáforo no se cierra"),
             _ = ctx.cancel.cancelled() => return Err(Error::Cancelled),
         };
+        let _using = packages::in_use().await;
         let out_dir = match &request.folder {
             Some(folder) => out_dir.join(output::file_name(folder)),
             None => out_dir.to_path_buf(),
@@ -253,6 +255,8 @@ impl Downloader {
         let files = output::place_together(&files, &out_dir, &name)?;
         // Ocupa cerca de 1 MB por vídeo y ya no hace falta.
         self.known.lock().unwrap().remove(&url);
+        // Aparte, para no hacer esperar: la próxima descarga ya usará la nueva.
+        tokio::spawn(packages::renew_ytdlp());
         Ok(files)
     }
 }
@@ -289,10 +293,10 @@ fn command() -> Result<Command> {
     // Sin configuración ni complementos del equipo, que podrían cambiar lo que hace.
     cmd.args(["--ignore-config", "--no-plugin-dirs", "--no-cookies", "--no-cookies-from-browser"]);
     cmd.args(["--socket-timeout", "20", "--retries", "5"]);
-    // Una app abierta desde el Finder no tiene estos programas en el PATH.
-    let mut runtime = std::ffi::OsString::from("deno:");
-    runtime.push(locate::require("deno", "deno")?);
-    cmd.arg("--js-runtimes").arg(runtime);
+    // YouTube pide ejecutar JavaScript: lo hace el del sistema (scripts/motores/qjs.c).
+    let mut runtime = std::ffi::OsString::from("quickjs:");
+    runtime.push(locate::helper("qjs"));
+    cmd.args(["--no-js-runtimes", "--js-runtimes"]).arg(runtime);
     cmd.arg("--ffmpeg-location").arg(locate::require("ffmpeg", "ffmpeg")?);
     cmd.env("PYTHONIOENCODING", "utf-8");
     Ok(cmd)
@@ -609,8 +613,11 @@ fn explain(detail: &str) -> String {
         "No se puede conectar. Comprueba tu conexión a Internet."
     } else if has(&["429"]) {
         "El sitio ha recibido demasiadas peticiones. Espera un rato y vuelve a intentarlo."
+    } else if has(&["ffmpeg exited with code"]) {
+        // Al bajar solo un trozo, FFmpeg lee del sitio y no cuenta por qué se ha cortado.
+        "Se ha cortado la descarga. Espera un rato y vuelve a intentarlo."
     } else if has(&["403", "requested format", "unable to extract", "nsig", "signature", "please report this issue"]) {
-        "El sitio ha cambiado y yt-dlp no lo entiende. Actualiza yt-dlp y vuelve a intentarlo."
+        "El sitio ha cambiado. Pon al día el motor YouTube y vuelve a intentarlo."
     } else {
         return format!("No se pudo descargar: {error}");
     };
@@ -759,10 +766,11 @@ mod tests {
             ("ERROR: [youtube] a: This video is DRM protected", "DRM"),
             ("ERROR: [youtube] a: Sign in to confirm you're not a bot", "Espera"),
             ("ERROR: Unsupported URL: https://a.com", "ningún vídeo"),
-            ("ERROR: [youtube] a: Requested format is not available", "Actualiza"),
-            ("ERROR: unable to download video data: HTTP Error 403: Forbidden", "Actualiza"),
+            ("ERROR: [youtube] a: Requested format is not available", "Pon al día"),
+            ("ERROR: unable to download video data: HTTP Error 403: Forbidden", "Pon al día"),
             ("ERROR: [youtube] a: This video is unavailable", "disponible"),
             ("ERROR: [vimeo] 1: The web client only works when logged-in. Use --cookies", "cuenta"),
+            ("ERROR: ffmpeg exited with code 8", "Espera"),
             ("ERROR: otra cosa", "otra cosa"),
         ] {
             assert!(explain(raw).contains(expected), "{raw} → {}", explain(raw));

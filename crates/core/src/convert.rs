@@ -68,7 +68,7 @@ impl Converter {
                 let mut missing: Vec<_> = graph::route(&every, from.id, to.id)?
                     .iter()
                     .filter_map(|e| self.engines[e.engine].package())
-                    .filter(|p| locate::PACKAGES.iter().any(|q| q.id == *p && locate::find(q.id, q.program).is_none()))
+                    .filter(|p| locate::package(p).is_some_and(|q| locate::find(q.id, q.program).is_none()))
                     .collect();
                 missing.sort();
                 missing.dedup();
@@ -115,7 +115,7 @@ impl Converter {
         }
         let route = graph::route(&self.edges(true), from.id, to.id).ok_or_else(|| {
             match self.targets(from).iter().find(|t| t.format.id == to.id).and_then(|t| t.missing.first()) {
-                Some(package) => Error::EngineMissing(package.to_string()),
+                Some(package) => Error::EngineMissing(locate::package(package).map_or(*package, |p| p.label).into()),
                 None => no_route(),
             }
         })?;

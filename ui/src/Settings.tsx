@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { api, type AppSettings } from "./api";
+import { api, bytes, type AppSettings } from "./api";
 import { Choice } from "./Choice";
 import type { Updates } from "./updates";
 
@@ -20,6 +20,7 @@ const YES_NO = [["yes", "Sí"], ["no", "No"]] as const;
 export function Settings({ onChange, updates }: { onChange: (settings: AppSettings) => void; updates: Updates }) {
   const settings = useContext(SettingsContext);
   const [error, setError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<{ bytes: number } | null>(null);
 
   async function change(part: Partial<AppSettings>) {
     const next = { ...settings, ...part };
@@ -80,7 +81,30 @@ export function Settings({ onChange, updates }: { onChange: (settings: AppSettin
             <button className="folder" onClick={() => api.showLicenses().catch((e) => setError(String(e)))}>Ver avisos</button>
           </div>
         ))}
+        {row("Desinstalar", "Borra la app, los motores y todo lo que ha guardado", (
+          <div className="status">
+            <button className="folder" disabled={!!leaving} onClick={() => api.uninstallInfo().then(setLeaving, (e) => setError(String(e)))}>Desinstalar ConvertBOX</button>
+          </div>
+        ))}
       </ul>
+      {leaving && (
+        <div className="notice" role="alertdialog" aria-label="Desinstalar ConvertBOX">
+          <p>
+            <strong>¿Borrar ConvertBOX y todo lo suyo? Se recuperan {bytes(leaving.bytes)}.</strong>{" "}
+            Se borran la app, los motores activados, los modelos de IA, los ajustes, el historial y los temporales. Tus archivos convertidos y descargados se quedan. No se puede deshacer.
+          </p>
+          <button autoFocus className="secondary" onClick={() => setLeaving(null)}>Cancelar</button>
+          <button
+            className="danger"
+            onClick={() => api.uninstall().catch((e) => {
+              setLeaving(null);
+              setError(String(e));
+            })}
+          >
+            Borrar todo
+          </button>
+        </div>
+      )}
       {found?.notes && <p className="hint notes">{`Novedades de la ${found.version}\n${found.notes}`}</p>}
       {updates.error && <p className="error" role="alert">{updates.error}</p>}
       {error && <p className="error" role="alert">{error}</p>}

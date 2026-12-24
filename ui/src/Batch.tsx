@@ -29,7 +29,7 @@ export function useBatch(onOutdated: (error: string) => void) {
         got = { found: await api.previewLink(link, false) };
       } catch (e) {
         got = { error: String(e) };
-        if (String(e).includes("Actualiza yt-dlp")) onOutdated(String(e));
+        if (String(e).includes("Pon al día el motor YouTube")) onOutdated(String(e));
       }
       setItems((old) => {
         // Dos enlaces distintos pueden llevar al mismo vídeo: basta con uno.

@@ -10,23 +10,37 @@ De momento solo se publica para macOS. El código intenta seguir siendo compatib
 - `src-tauri`: ventana, diálogos, historial y avisos.
 - `ui`: pantallas en React.
 
-Para añadir un motor: crear un archivo en `crates/core/src/engines`, implementar `Engine` y sumarlo a `engines::all()`. Sus formatos van en `formats.rs`, y el programa que necesite, en `locate.rs`. La interfaz se actualiza sola.
+Para añadir un motor: crear un archivo en `crates/core/src/engines`, implementar `Engine` y sumarlo a `engines::all()`. Sus formatos van en `formats.rs`, y el programa que necesite, en `locate.rs`. Si se descarga aparte, su dirección y su huella van en `packages.rs`. La interfaz se actualiza sola.
 
 ## Comandos
 
 ```bash
 npm install
+python3 scripts/motores/motores.py   # una vez: prepara los motores incluidos, unos 5 min
 npm run tauri dev                    # desarrollo
 npm run tauri build -- --bundles app # app de macOS
 scripts/publica.sh 1.0.1 "Novedades" # publica una versión en GitHub
+cargo run -p transmuta-core --example activar -- ytdlp pandoc libreoffice calibre # una vez, para las pruebas
 cargo test                           # necesita todos los motores
+cargo test --test motores -- --ignored                          # activar y quitar, descarga 800 MB
 cargo test --test descargas -- --ignored                        # descargas reales
 cargo test --test descargas_mas -- --ignored                    # 4K, listas y otras webs
 cargo test --test ia -- --ignored                               # descarga real de un modelo
 cargo run -p transmuta-core --example enlace -- URL             # qué se sabe de un enlace
 ```
 
-En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-dlp deno qpdf mupdf-tools ghostscript tesseract-lang whisper.cpp` y `brew install --cask libreoffice calibre`. Las versiones básicas de ambos no sirven: a FFmpeg le falta libass, y a ImageMagick, RAW y librsvg.
+Hacen falta Xcode y `brew install rustup node pkgconf`.
+
+## Motores
+
+- **Incluidos**: `scripts/motores/motores.py` los deja en `src-tauri/motores`, fuera de Git. Parte de los paquetes de Homebrew para macOS 15, con las versiones y huellas de `piezas.json`. FFmpeg, ImageMagick, Tesseract y MuPDF se compilan con lo que usa la app; el Tesseract de Homebrew, además, pide macOS 15.8. Se comprueba que nada apunte a este Mac ni pida un macOS más nuevo.
+- **Ponerlos al día**: `motores.py --fijar` apunta las últimas versiones. Después hay que volver a prepararlos y pasar las pruebas.
+- **Por activar** (`packages.rs`): se descargan de su web oficial con la huella comprobada, a la carpeta `motores` de los datos de la app. Se preparan aparte y solo se ponen en su sitio si el programa arranca. Para subir de versión se cambian dirección, huella y tamaños en `SOURCES`.
+- **yt-dlp** se renueva solo, como mucho una vez por semana y después de una descarga.
+- **YouTube sin Deno** (`scripts/motores/qjs.c`): yt-dlp necesita ejecutar JavaScript. Este programa de 70 líneas usa el motor de macOS y se presenta como QuickJS. Sin el permiso `allow-jit` de `qjs.plist` tarda cinco veces más.
+- **Orden de búsqueda** (`locate.rs`): dentro de la app, en su carpeta de datos y en el sistema. Las pruebas usan `CONVERTBOX_MOTORES` y `CONVERTBOX_DATOS`, o `src-tauri/motores` y `target/datos`.
+- **Todo dentro**: cachés, perfiles y temporales de los motores van a carpetas de la app. Si uno nuevo escribe fuera, desinstalar dejaría rastro.
+- **Desinstalar** (`src-tauri/src/uninstall.rs`): una copia temporal del programa espera a que la app se cierre y borra una lista fija de rutas. Se prueba con otro identificador, nunca con la app instalada.
 
 ## Publicar una versión
 
@@ -34,6 +48,7 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 
 - **Paquete para actualizar** (`.app.tar.gz`): va en la versión fija `actualizador`, para que no se confunda con el instalador. **No hay que borrarla**, ni tampoco `latest.json`: sin ellos la app no puede actualizarse.
 - **Avisos de terceros**: `scripts/avisos.py` reúne en `AVISOS-DE-TERCEROS.txt` las licencias de lo que la app lleva dentro. Se rehace al publicar y viaja con la app (**Ajustes → Licencias**). Si una pieza nueva no trae su texto, se detiene: hay que añadirlo en `scripts/avisos`.
+- **Código de los motores**: las licencias GPL y LGPL obligan a ofrecerlo. Va también en `actualizador`, en un archivo que solo se sube si han cambiado las piezas.
 - **Clave de firma**: `~/.tauri/convertbox.key`. La app solo acepta actualizaciones firmadas con ella. No está en el repositorio y **hay que guardar una copia**: si se pierde, quien tenga la app deberá reinstalarla a mano.
 - **Sin cuenta de desarrollador de Apple**: el paquete lleva una firma local. Por eso macOS avisa la primera vez que se abre tras descargarla, pero no en las actualizaciones.
 
@@ -85,7 +100,7 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 
 `tools/download.rs` maneja yt-dlp. Solo admite enlaces `http` y `https`, y no usa cuentas, cookies ni la configuración de yt-dlp del equipo. Tampoco salta el DRM.
 
-- **Cuando YouTube falla**, lo normal es que haya cambiado: se actualiza yt-dlp desde la app.
+- **Cuando YouTube falla**, lo normal es que haya cambiado: se pone al día el motor desde la app.
 - **Calidad**: H.264 si lo hay en esa resolución, que se abre en todas partes. Si no, AV1, que QuickTime solo abre desde el M3. Un panorámico «1440p» puede medir 1072 y no tener H.264, así que se mira cada vídeo, también los de una lista.
 - **WebM, Ogg, AVI, WMV y MPEG** (Wikimedia, por ejemplo) se convierten a H.264: no caben en un MP4 o no se abren en el Mac.
 - **Vista previa**: su información se guarda una hora y se reutiliza al descargar, lo que ahorra unos segundos.

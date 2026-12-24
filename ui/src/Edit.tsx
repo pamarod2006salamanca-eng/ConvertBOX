@@ -40,14 +40,13 @@ const SIDES = {
   gif: [[800, "800 px"], [640, "640 px"], [480, "480 px"], [320, "320 px"]],
 } as const;
 
-export function Edit({ active, incoming, enginesVersion, goToEngines }: { active: boolean; incoming: string[]; enginesVersion: number; goToEngines: () => void }) {
+export function Edit({ active, incoming }: { active: boolean; incoming: string[] }) {
   const [clips, setClips] = useState<Clip[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [jobs, setJobs] = useState<Record<number, Job>>({});
   const [outDir, setOutDir] = useSetting("outDir");
   const [error, setError] = useState<string | null>(null);
-  const [missing, setMissing] = useState<{ id: string; label: string }[]>([]);
 
   const [at, setAt] = useState(0);
   const [playable, setPlayable] = useState(false);
@@ -57,10 +56,6 @@ export function Edit({ active, incoming, enginesVersion, goToEngines }: { active
   const dragging = useDrop(active, (paths) => void add(paths));
   useEffect(() => void add(incoming), [incoming]);
   useEffect(() => on<{ id: number } & Job>("job", ({ id, ...job }) => setJobs((old) => ({ ...old, [id]: job as Job }))), []);
-  useEffect(
-    () => void api.engines().then((all) => setMissing(all.filter((e) => !e.path && (e.id === "ffmpeg" || e.id === "imagemagick")))),
-    [enginesVersion],
-  );
 
   const clip = clips.find((c) => c.path === current) ?? clips[0];
   const info = clip?.info ?? null;
@@ -241,12 +236,6 @@ export function Edit({ active, incoming, enginesVersion, goToEngines }: { active
         </ul>
       )}
       {error && <p className="error" role="alert">{error}</p>}
-      {missing.length > 0 && (
-        <p className="hint">
-          Para editarlo todo hace falta instalar {missing.map((e) => e.label).join(" y ")}.{" "}
-          <button className="link" onClick={goToEngines}>Ir a Motores</button>
-        </p>
-      )}
 
       {clips.length > 1 && (
         <ul className="clips" aria-label="Archivos">

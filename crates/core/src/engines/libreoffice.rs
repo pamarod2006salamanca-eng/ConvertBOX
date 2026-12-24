@@ -6,8 +6,7 @@ use async_trait::async_trait;
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{Mutex, Once},
-    time::Duration,
+    sync::Mutex,
 };
 use tempfile::TempDir;
 
@@ -111,23 +110,10 @@ impl LibreOffice {
         if let Some(i) = idle.iter().position(|(s, _)| s == settings) {
             return Ok(idle.swap_remove(i).1);
         }
-        static CLEAN: Once = Once::new();
-        CLEAN.call_once(remove_old_profiles);
         let dir = tempfile::Builder::new().prefix(PROFILE).tempdir()?;
         fs::create_dir(dir.path().join("user"))?;
         fs::write(dir.path().join("user/registrymodifications.xcu"), settings)?;
         Ok(dir)
-    }
-}
-
-/// Al cerrar la app, sus perfiles se quedan en la carpeta temporal. Los de más de
-/// un día ya no pueden estar en uso.
-fn remove_old_profiles() {
-    for entry in fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
-        let age = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
-        if entry.file_name().to_string_lossy().starts_with(PROFILE) && age > Some(Duration::from_secs(86_400)) {
-            let _ = fs::remove_dir_all(entry.path());
-        }
     }
 }
 

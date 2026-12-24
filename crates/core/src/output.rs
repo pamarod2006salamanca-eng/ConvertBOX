@@ -2,11 +2,25 @@
 //! terminar bien pasan a su sitio, sin pisar nunca un archivo existente.
 
 use crate::Result;
-use std::{fs, io, path::{Path, PathBuf}};
+use std::{fs, io, path::{Path, PathBuf}, sync::Mutex};
 use tempfile::TempDir;
 
+/// Carpetas de trabajo abiertas junto a los resultados.
+static OPEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
 pub fn work_dir(destination: &Path) -> Result<TempDir> {
-    Ok(tempfile::Builder::new().prefix(".transmuta-").tempdir_in(destination)?)
+    let dir = tempfile::Builder::new().prefix(".transmuta-").tempdir_in(destination)?;
+    let mut open = OPEN.lock().unwrap();
+    open.retain(|d| d.exists());
+    open.push(dir.path().into());
+    Ok(dir)
+}
+
+/// Al cerrar la app con trabajos a medias, sus carpetas no se borran solas.
+pub fn clean_up() {
+    for dir in OPEN.lock().unwrap().drain(..) {
+        let _ = fs::remove_dir_all(dir);
+    }
 }
 
 /// Mueve `file` a `dir/stem.ext`, o a `stem (1).ext`… si ya existe. Una carpeta
