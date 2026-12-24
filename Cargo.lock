@@ -5133,7 +5133,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "transmuta"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "libc",
@@ -5156,7 +5156,7 @@ dependencies = [
 
 [[package]]
 name = "transmuta-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "async-trait",
  "csv",
