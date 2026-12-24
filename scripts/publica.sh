@@ -33,11 +33,14 @@ CI=true npm run tauri build -- --bundles app,dmg --config '{"bundle":{"createUpd
 sale="target/publicar/$version"; rm -rf "$sale"; mkdir -p "$sale"
 cp "target/release/bundle/dmg/ConvertBOX_${version}_aarch64.dmg" "$sale/"
 cp target/release/bundle/macos/ConvertBOX.app.tar.gz "$sale/ConvertBOX_${version}_aarch64.app.tar.gz"
+nota="$(cat scripts/nota-version.md)"
+nota="${nota//\{VERSION\}/$version}"; nota="${nota//\{REPO\}/$repo}"; nota="${nota//\{NOVEDADES\}/$notas}"
+printf '%s\n' "$nota" > "$sale/nota.md"
 hdiutil verify -quiet "$sale/ConvertBOX_${version}_aarch64.dmg"
 python3 - "$version" "$notas" "$repo" target/release/bundle/macos/ConvertBOX.app.tar.gz.sig > "$sale/latest.json" <<'PY'
 import datetime, json, sys
 version, notas, repo, firma = sys.argv[1:]
-url = f"https://github.com/{repo}/releases/download/v{version}/ConvertBOX_{version}_aarch64.app.tar.gz"
+url = f"https://github.com/{repo}/releases/download/actualizador/ConvertBOX_{version}_aarch64.app.tar.gz"
 print(json.dumps({
     "version": version,
     "notes": notas,
@@ -52,5 +55,9 @@ git add -A
 git diff --cached --quiet || git commit -q -m "Versión $version"
 git tag "v$version"
 git push -q origin main "v$version"
-gh release create "v$version" --repo "$repo" --title "ConvertBOX $version" --notes "$notas" "$sale"/*
+# El paquete para actualizar va aparte y antes: así la página de la versión solo enseña el instalador.
+gh release upload actualizador --repo "$repo" --clobber "$sale/ConvertBOX_${version}_aarch64.app.tar.gz"
+gh release create "v$version" --repo "$repo" --title "ConvertBOX $version" --notes-file "$sale/nota.md" \
+  "$sale/ConvertBOX_${version}_aarch64.dmg#Instalador para Mac con chip Apple (M1 o posterior)" \
+  "$sale/latest.json#No descargar: lo usa la app para actualizarse"
 echo "✓ Publicada: https://github.com/$repo/releases/tag/v$version"
