@@ -25,24 +25,62 @@ Hace falta un Mac con chip Apple y macOS 15 o posterior.
 2. Arrastra **ConvertBOX** a **Applications**.
 3. Ábrela. La primera vez macOS avisará de que no puede verificarla, porque no está registrada en Apple. Cierra el aviso y ve a **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**.
 
-No hay que instalar nada más. Vídeo, audio, fotos, PDF, comprimidos e IA funcionan desde el principio. Los motores más pesados se activan con un clic, solo si los necesitas, y la app avisa cuando hace falta uno:
+No hay que instalar nada más: vídeo, audio, fotos, PDF, comprimidos e IA funcionan desde el principio. La app ocupa unos 230 MB.
 
-| Motor | Para qué | Descarga |
+## Qué descarga y dónde lo guarda
+
+Los motores más pesados no vienen dentro. Cuando un archivo necesita uno, la app lo avisa, dice cuánto pesa y **no descarga nada hasta que lo activas**. Si no los usas, no ocupan nada.
+
+| Motor | Para qué | Descarga | Ocupa | De dónde sale |
+|---|---|---|---|---|
+| YouTube | Descargar vídeos y audio | 56 MB | 73 MB | [yt-dlp](https://github.com/yt-dlp/yt-dlp) |
+| Texto | Markdown, HTML y LaTeX | 47 MB | 205 MB | [Pandoc](https://github.com/jgm/pandoc) |
+| Office | Word, Excel y PowerPoint | 301 MB | 806 MB | [LibreOffice](https://www.libreoffice.org) |
+| Libros | EPUB, MOBI, AZW3 y PDF a Word | 419 MB | 972 MB | [Calibre](https://github.com/kovidgoyal/calibre) |
+
+La IA funciona en tu Mac con dos modelos, que se descargan de Hugging Face la primera vez que los usas:
+
+| Modelo | Para qué | Ocupa |
 |---|---|---|
-| YouTube | Descargar vídeos y audio | 56 MB |
-| Texto | Markdown, HTML y LaTeX | 47 MB |
-| Office | Word, Excel y PowerPoint | 301 MB |
-| Libros | EPUB, MOBI, AZW3 y PDF a Word | 419 MB |
+| [Whisper](https://huggingface.co/ggerganov/whisper.cpp) | Transcribir y poner subtítulos | 575 MB |
+| [BiRefNet](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX) | Quitar fondos con máxima calidad | 224 MB |
 
-En **Motores** se quitan uno a uno o todos a la vez, y se recupera el espacio.
+Cada descarga se comprueba antes de usarla. No pide tu contraseña, no añade programas a Aplicaciones y no instala nada en el sistema. Todo queda en una sola carpeta:
+
+```text
+~/Library/Application Support/app.transmuta.desktop
+├── motores          los que has activado
+├── modelos          los de IA
+├── ajustes.json
+└── historial.json
+```
+
+Aparte, macOS guarda las preferencias y la caché de la ventana, como en cualquier app. También se borran al desinstalar.
+
+## Liberar espacio
+
+En **Motores** ves cuánto ocupa cada uno. **Quitar** borra uno, y **Liberar espacio** los borra todos, con los modelos de IA si quieres. Tus archivos no se tocan, y lo que quites se puede volver a activar.
+
+## Desinstalar sin dejar rastro
+
+1. Abre **Ajustes** y pulsa **Desinstalar ConvertBOX**. Verás cuánto espacio recuperas.
+2. Pulsa **Borrar todo**. La app se cierra y se borra sola.
+
+| Se borra | Se queda |
+|---|---|
+| La app, con los motores incluidos | Tus archivos originales |
+| Los motores que hayas activado | Todo lo que hayas convertido o descargado |
+| Los modelos de IA | El instalador `.dmg`, si lo guardaste |
+| Ajustes, historial, preferencias, cachés y temporales | |
+| Los permisos que le diste en macOS | |
+
+No se puede deshacer. macOS puede conservar unas carpetas temporales vacías con el nombre de la app: las protege el sistema y no ocupan nada.
+
+**Mejor no la arrastres a la Papelera sin más**: así solo se borra la app, y los motores y modelos siguen ocupando espacio. Si ya lo has hecho, en Finder pulsa **Ir → Ir a la carpeta…**, pega `~/Library/Application Support/app.transmuta.desktop` y borra esa carpeta. O vuelve a instalarla y desinstálala desde Ajustes.
 
 ## Actualizar
 
 Cuando hay una versión nueva, aparece un aviso en el panel. También puedes buscarla en **Ajustes → Buscar actualizaciones**. Se conservan los ajustes, el historial, los motores activados y los modelos.
-
-## Desinstalar
-
-Usa **Ajustes → Desinstalar ConvertBOX**. Borra la app, los motores, los modelos y todo lo que ha guardado; tus archivos se quedan. Si solo la arrastras a la Papelera, esos datos siguen ocupando espacio. macOS puede conservar unas carpetas temporales vacías con el nombre de la app: las protege el sistema y no ocupan nada.
 
 ## Uso de las descargas
 

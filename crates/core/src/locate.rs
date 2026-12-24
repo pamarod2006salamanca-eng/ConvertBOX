@@ -85,10 +85,16 @@ pub fn setup(included: PathBuf, data: PathBuf) {
     let _ = DIRS.set(Dirs { included, data });
 }
 
+/// La app publicada no lleva dentro la ruta de este equipo.
+#[cfg(debug_assertions)]
+const HERE: &str = env!("CARGO_MANIFEST_DIR");
+#[cfg(not(debug_assertions))]
+const HERE: &str = ".";
+
 fn dirs() -> &'static Dirs {
     // Pruebas y ejemplos: los motores de `scripts/motores` y una carpeta de datos aparte.
     DIRS.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = Path::new(HERE).join("../..");
         let from = |name: &str, usual: &str| std::env::var_os(name).map_or_else(|| root.join(usual), PathBuf::from);
         Dirs { included: from("CONVERTBOX_MOTORES", "src-tauri/motores"), data: from("CONVERTBOX_DATOS", "target/datos") }
     })

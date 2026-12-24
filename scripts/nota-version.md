@@ -17,4 +17,13 @@ De momento es la única versión: no funciona en Mac con Intel ni en Windows.
 
 ¿Ya la tienes? No descargues nada: actualízala en **Ajustes → Buscar actualizaciones**.
 
+## Qué descarga y cómo se borra
+
+- **No descarga nada sin avisar.** Los motores de YouTube, Texto, Office y Libros se activan solo si los necesitas, y antes ves cuánto pesan.
+- **Todo va a una sola carpeta tuya**, sin contraseña y sin añadir otros programas a Aplicaciones.
+- **Para recuperar espacio:** en **Motores**, pulsa **Quitar** o **Liberar espacio**.
+- **Para borrarlo todo:** en **Ajustes**, pulsa **Desinstalar ConvertBOX**. Se van la app, los motores, los modelos, los ajustes y el historial. Tus archivos se quedan.
+
+Con tamaños, carpetas y todos los detalles: [qué descarga y dónde lo guarda](https://github.com/{REPO}#qué-descarga-y-dónde-lo-guarda).
+
 <sub>El resto de archivos no hace falta para instalarla: `latest.json` lo consulta la app para saber si hay versión nueva, y GitHub añade siempre el código fuente (Source code).</sub>

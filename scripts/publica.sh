@@ -13,6 +13,8 @@ falla() { echo "✗ $1" >&2; exit 1; }
 ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null || falla "La versión $version ya existe."
 gh auth status >/dev/null 2>&1 || falla "Entra antes en GitHub con: gh auth login"
 [ "$(gh api user --jq .login)" = "${repo%%/*}" ] || falla "Esa no es la cuenta del repositorio. Cambia con: gh auth switch --user ${repo%%/*}"
+git fetch -q origin main
+git merge-base --is-ancestor origin/main HEAD || falla "En GitHub hay cambios que no están aquí. Tráelos antes con: git pull"
 [ -d /opt/homebrew/opt/rustup/bin ] && export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
 
 # El número está en Cargo.toml; package.json lo repite.
@@ -33,7 +35,10 @@ export CFLAGS="-ffile-prefix-map=$HOME=~" CXXFLAGS="-ffile-prefix-map=$HOME=~"
 export TAURI_SIGNING_PRIVATE_KEY="$clave" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
 CI=true npm run tauri build -- --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}'
 
-! strings -a target/release/ConvertBOX | grep -qF "$HOME" || falla "El programa contiene rutas de este Mac."
+# Sin -q: grep saldría al primer acierto, la tubería daría error y parecería que no hay nada.
+rutas="$(strings -a target/release/ConvertBOX | grep -cF "$HOME" || true)"
+[ "$rutas" = 0 ] || falla "El programa contiene rutas de este Mac."
+! grep -rlF "$HOME" target/release/bundle/macos/ConvertBOX.app || falla "La app contiene rutas de este Mac."
 
 sale="target/publicar/$version"; rm -rf "$sale"; mkdir -p "$sale"
 # Con esta compresión ocupa un tercio menos. La abre cualquier macOS desde el 10.15.
@@ -60,7 +65,7 @@ PY
 git add -A
 git diff --cached --quiet || git commit -q -m "Versión $version"
 git tag "v$version"
-git push -q origin main "v$version"
+git push -q --atomic origin main "v$version" # o todo o nada
 # El paquete para actualizar va aparte y antes: así la página de la versión solo enseña el instalador.
 gh release view actualizador --repo "$repo" --json assets --jq '.assets[].name' | grep -qxF "$(basename "$fuentes")" ||
   gh release upload actualizador --repo "$repo" "$fuentes"
