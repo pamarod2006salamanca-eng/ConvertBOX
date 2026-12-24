@@ -80,7 +80,7 @@ No se puede deshacer. macOS puede conservar unas carpetas temporales vacías con
 
 ## Actualizar
 
-Cuando hay una versión nueva, aparece un aviso en el panel. También puedes buscarla en **Ajustes → Buscar actualizaciones**. Se conservan los ajustes, el historial, los motores activados y los modelos.
+Cuando hay una versión nueva, aparece un aviso en el panel. También puedes buscarla en **Ajustes → Buscar actualizaciones** en el panel de la aplicación. Se conservan los ajustes, el historial, los motores activados y los modelos.
 
 ## Uso de las descargas
 
