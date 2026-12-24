@@ -53,6 +53,9 @@
       "icons/icon.ico",
       "icons/ConvertBOX.icon"
     ],
+    "resources": {
+      "../AVISOS-DE-TERCEROS.txt": "AVISOS-DE-TERCEROS.txt"
+    },
     "macOS": {
       "minimumSystemVersion": "13.4",
       "signingIdentity": "-"

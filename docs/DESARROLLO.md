@@ -33,6 +33,7 @@ En macOS: `brew install rustup ffmpeg-full imagemagick-full pandoc sevenzip yt-d
 `scripts/publica.sh` pone el número, compila, firma, sube el código y crea la versión en GitHub con el instalador y `latest.json`, que es lo que consulta la app. El texto de la página sale de `scripts/nota-version.md`.
 
 - **Paquete para actualizar** (`.app.tar.gz`): va en la versión fija `actualizador`, para que no se confunda con el instalador. **No hay que borrarla**, ni tampoco `latest.json`: sin ellos la app no puede actualizarse.
+- **Avisos de terceros**: `scripts/avisos.py` reúne en `AVISOS-DE-TERCEROS.txt` las licencias de lo que la app lleva dentro. Se rehace al publicar y viaja con la app (**Ajustes → Licencias**). Si una pieza nueva no trae su texto, se detiene: hay que añadirlo en `scripts/avisos`.
 - **Clave de firma**: `~/.tauri/convertbox.key`. La app solo acepta actualizaciones firmadas con ella. No está en el repositorio y **hay que guardar una copia**: si se pierde, quien tenga la app deberá reinstalarla a mano.
 - **Sin cuenta de desarrollador de Apple**: el paquete lleva una firma local. Por eso macOS avisa la primera vez que se abre tras descargarla, pero no en las actualizaciones.
 

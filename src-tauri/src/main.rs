@@ -333,6 +333,13 @@ async fn upgrade_engine(id: String, app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Abre los avisos de licencia de las piezas que lleva la app.
+#[tauri::command]
+fn show_licenses(app: AppHandle) -> Result<(), String> {
+    let file = app.path().resolve("AVISOS-DE-TERCEROS.txt", tauri::path::BaseDirectory::Resource).map_err(|e| e.to_string())?;
+    tauri_plugin_opener::open_path(file, None::<&str>).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn reveal(path: PathBuf) -> Result<(), String> {
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| e.to_string())
@@ -423,7 +430,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, ai_status, ai_download, ai_run, ai_text, reveal, take_opened, history, clear_history, settings, set_settings, update::version, update::check_update, update::install_update
+            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, install_engine, upgrade_engine, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, ai_status, ai_download, ai_run, ai_text, reveal, show_licenses, take_opened, history, clear_history, settings, set_settings, update::version, update::check_update, update::install_update
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo abrir la ventana")

@@ -75,6 +75,11 @@ export function Settings({ onChange, updates }: { onChange: (settings: AppSettin
         {row("Aspecto", "Colores de la ventana", <Choice label="Aspecto" value={settings.theme} options={THEMES} onChange={(theme) => change({ theme })} />)}
         {row("Avisar al terminar", "Si estás en otra app. macOS también tiene que permitirlo", <Choice label="Avisar al terminar" value={settings.notify ? "yes" : "no"} options={YES_NO} onChange={(v) => change({ notify: v === "yes" })} />)}
         {row("Buscar versiones nuevas al abrir", "Pregunta a GitHub, sin enviar ningún dato tuyo", <Choice label="Buscar versiones nuevas al abrir" value={settings.updates ? "yes" : "no"} options={YES_NO} onChange={(v) => change({ updates: v === "yes" })} />)}
+        {row("Licencias", "Piezas libres de otros autores que lleva la app", (
+          <div className="status">
+            <button className="folder" onClick={() => api.showLicenses().catch((e) => setError(String(e)))}>Ver avisos</button>
+          </div>
+        ))}
       </ul>
       {found?.notes && <p className="hint notes">{`Novedades de la ${found.version}\n${found.notes}`}</p>}
       {updates.error && <p className="error" role="alert">{updates.error}</p>}

@@ -35,3 +35,9 @@ Solo para contenido propio, con licencia libre o con permiso de su autor. Conver
 ## Código
 
 Rust y Tauri 2, con interfaz en React. Cómo compilarlo y por qué está hecho así: [notas de desarrollo](docs/DESARROLLO.md).
+
+## Licencia
+
+El código de ConvertBOX no tiene licencia abierta: puedes verlo y usar la app, pero para copiarlo, modificarlo o distribuirlo hace falta permiso del autor.
+
+La app incluye piezas libres de otros autores, que conservan su propia licencia: [avisos de terceros](AVISOS-DE-TERCEROS.txt).

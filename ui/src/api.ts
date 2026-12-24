@@ -201,6 +201,7 @@ export const api = {
   /** Dirección para enseñar un archivo que `editInfo` ya ha leído. */
   fileUrl: (path: string) => convertFileSrc(path),
   reveal: (path: string) => invoke<void>("reveal", { path }),
+  showLicenses: () => invoke<void>("show_licenses"),
   takeOpened: () => invoke<string[]>("take_opened"),
   history: () => invoke<HistoryEntry[]>("history"),
   clearHistory: () => invoke<void>("clear_history"),

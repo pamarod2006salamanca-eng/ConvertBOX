@@ -19,6 +19,7 @@ gh auth status >/dev/null 2>&1 || falla "Entra antes en GitHub con: gh auth logi
 sed -i '' "s/^version = \".*\"/version = \"$version\"/" Cargo.toml
 npm version "$version" --no-git-tag-version --allow-same-version >/dev/null
 npm ci --silent
+python3 scripts/avisos.py # con las piezas de esta versión
 cargo test --workspace --lib --bins
 
 # Sin esto, el programa llevaría dentro las rutas de este Mac.
