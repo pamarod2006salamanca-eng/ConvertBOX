@@ -631,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "convertbox-app"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64 0.22.1",
  "convertbox-core",
@@ -654,7 +654,7 @@ dependencies = [
 
 [[package]]
 name = "convertbox-core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "async-trait",
  "csv",
