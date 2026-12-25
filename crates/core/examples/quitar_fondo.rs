@@ -2,7 +2,7 @@
 //! Uso: quitar_fondo <modelo.onnx> <imagen> <máscara.png> [más pares…]
 use ort::session::RunOptions;
 use std::{path::Path, time::Instant};
-use transmuta_core::tools::ai::background::BackgroundRemover;
+use convertbox_core::tools::ai::background::BackgroundRemover;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();

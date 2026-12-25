@@ -10,7 +10,7 @@ use std::{
 };
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
-use transmuta_core::{
+use convertbox_core::{
     Error, JobContext, Options,
     convert::Converter,
     locate,

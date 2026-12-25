@@ -1,6 +1,6 @@
 # Notas de desarrollo
 
-La app se llamó Transmuta: el identificador `app.transmuta.desktop`, los paquetes de Rust y los temporales conservan ese nombre para no perder los modelos, los ajustes ni el historial.
+La app tuvo otro nombre hasta la 1.2.0. Al abrirse, pasa los datos de entonces a su carpeta actual, y al desinstalar borra los dos (`OLD`, en `src-tauri/src/uninstall.rs`). Es el único sitio donde tiene que seguir el identificador antiguo.
 
 De momento solo se publica para macOS. El código intenta seguir siendo compatible con Windows, pero no se ha probado.
 
@@ -20,13 +20,13 @@ python3 scripts/motores/motores.py   # una vez: prepara los motores incluidos, u
 npm run tauri dev                    # desarrollo
 npm run tauri build -- --bundles app # app de macOS
 scripts/publica.sh 1.0.1 "Novedades" # publica una versión en GitHub
-cargo run -p transmuta-core --example activar -- ytdlp pandoc libreoffice calibre # una vez, para las pruebas
+cargo run -p convertbox-core --example activar -- ytdlp pandoc libreoffice calibre # una vez, para las pruebas
 cargo test                           # necesita todos los motores
 cargo test --test motores -- --ignored                          # activar y quitar, descarga 800 MB
 cargo test --test descargas -- --ignored                        # descargas reales
 cargo test --test descargas_mas -- --ignored                    # 4K, listas y otras webs
 cargo test --test ia -- --ignored                               # descarga real de un modelo
-cargo run -p transmuta-core --example enlace -- URL             # qué se sabe de un enlace
+cargo run -p convertbox-core --example enlace -- URL             # qué se sabe de un enlace
 ```
 
 Hacen falta Xcode y `brew install rustup node pkgconf`.
@@ -70,7 +70,7 @@ Hacen falta Xcode y `brew install rustup node pkgconf`.
   | WebP | 10,9 s | 19,8 s | 34,9 s |
   | JPG | 5,5 s | 14,4 s | 28,1 s |
 
-  libvips e ImageMagick, con 8 procesos a la vez. Se repite con `cargo run --release -p transmuta-core --example lote_imagenes`.
+  libvips e ImageMagick, con 8 procesos a la vez. Se repite con `cargo run --release -p convertbox-core --example lote_imagenes`.
 
 ## Detalles que conviene no deshacer
 
@@ -141,4 +141,4 @@ Hacen falta Xcode y `brew install rustup node pkgconf`.
 - **Pista o imagen**: como pista no se toca el vídeo; AVI, WMV, FLV, MPG y TS pasan a MKV porque no guardan subtítulos. Fijos en la imagen, hay que recomprimir.
 - **Un modelo a la vez**: llenan la gráfica y la memoria. El del fondo se reutiliza en un lote y se suelta al terminar; mientras trabaja usa unos 7,5 GB.
 - **Límites**: puede fallar con ruido, música o voces a la vez, y no distingue quién habla.
-- **Pruebas**: usan los modelos de la app, o los de la carpeta que diga `TRANSMUTA_MODELOS`.
+- **Pruebas**: usan los modelos de la app, o los de la carpeta que diga `CONVERTBOX_MODELOS`.

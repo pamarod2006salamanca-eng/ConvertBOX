@@ -41,7 +41,7 @@ pub async fn size(path: &Path, format: &'static str, ctx: &JobContext) -> Result
     if native(format) || format == "gif" {
         return native_image::measure(path, format).map(|(w, h, _)| (w, h));
     }
-    let dir = tempfile::Builder::new().prefix("transmuta-editar-").tempdir()?;
+    let dir = tempfile::Builder::new().prefix("convertbox-editar-").tempdir()?;
     magick::size(path, format, dir.path(), ctx).await
 }
 

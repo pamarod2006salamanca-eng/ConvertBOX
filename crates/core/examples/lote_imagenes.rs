@@ -2,7 +2,7 @@
 //! Uso: lote_imagenes <carpeta> <formato> <carpeta de salida> [lado máximo]
 use std::{path::PathBuf, sync::Arc, time::Instant};
 use tokio::task::JoinSet;
-use transmuta_core::{JobContext, Options, convert::Converter};
+use convertbox_core::{JobContext, Options, convert::Converter};
 
 #[tokio::main]
 async fn main() {

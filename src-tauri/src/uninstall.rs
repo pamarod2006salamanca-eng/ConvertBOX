@@ -14,12 +14,14 @@ use std::{
     time::Duration,
 };
 use tauri::{AppHandle, State};
-use transmuta_core::{packages, queue::Queue};
+use convertbox_core::{packages, queue::Queue};
 
 /// Con este argumento, el programa solo borra: no abre ninguna ventana.
 const FLAG: &str = "--desinstalar";
 /// Identificador con el que se publica la app.
-const PUBLISHED: &str = "app.transmuta.desktop";
+const PUBLISHED: &str = "app.convertbox.desktop";
+/// El que tuvo hasta la 1.2.0. Hace falta para no perder ni dejar olvidado lo que guardó.
+const OLD: &str = "app.transmuta.desktop";
 
 #[derive(Serialize)]
 pub struct Info {
@@ -102,9 +104,13 @@ fn erase(pid: i32, id: &str, bundle: &Path) {
         let _ = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
     };
     // Permisos concedidos, «Abrir con» y preferencias: macOS los guarda aparte.
-    quiet("/usr/bin/tccutil", &["reset".as_ref(), "All".as_ref(), id.as_ref()]);
+    for id in names(id) {
+        quiet("/usr/bin/tccutil", &["reset".as_ref(), "All".as_ref(), id.as_ref()]);
+    }
     let apps: Vec<_> = traces(id).iter().chain([&bundle.to_path_buf()]).flat_map(|p| packages::apps(p)).collect();
-    quiet("/usr/bin/defaults", &["delete".as_ref(), id.as_ref()]);
+    for id in names(id) {
+        quiet("/usr/bin/defaults", &["delete".as_ref(), id.as_ref()]);
+    }
     let mut left = Vec::new();
     // Los procesos de la ventana tardan un poco en cerrarse y vuelven a escribir.
     for _ in 0..4 {
@@ -139,10 +145,40 @@ fn is_empty_dir(path: &Path) -> bool {
     fs::read_dir(path).is_ok_and(|mut d| d.next().is_none())
 }
 
+/// El identificador y, si es la app publicada, también el antiguo.
+fn names(id: &str) -> Vec<&str> {
+    if id == PUBLISHED { vec![id, OLD] } else { vec![id] }
+}
+
+fn library() -> Option<PathBuf> {
+    std::env::home_dir().filter(|h| h.is_absolute() && h.parent().is_some()).map(|h| h.join("Library"))
+}
+
+/// Pasa a la carpeta nueva los motores, los modelos, los ajustes y el historial de
+/// una versión con el nombre antiguo. Hay que llamarlo antes de abrir ningún archivo.
+pub fn adopt_old(id: &str) {
+    if let Some(library) = library().filter(|_| id == PUBLISHED) {
+        let _ = adopt(&library.join("Application Support"));
+    }
+}
+
+fn adopt(support: &Path) -> io::Result<()> {
+    let (old, new) = (support.join(OLD), support.join(PUBLISHED));
+    // Si ya hay datos nuevos, no se pisan: los antiguos se van al desinstalar.
+    if new.symlink_metadata().is_ok() || !old.symlink_metadata()?.is_dir() {
+        return Ok(());
+    }
+    fs::rename(old, new)
+}
+
 /// Todo lo que la app y su ventana guardan fuera del `.app`, si existe.
 fn traces(id: &str) -> Vec<PathBuf> {
-    let Some(home) = std::env::home_dir().filter(|h| h.is_absolute() && h.parent().is_some()) else { return vec![] };
-    let mut all = in_library(&home.join("Library"), id);
+    names(id).into_iter().flat_map(traces_of).collect()
+}
+
+fn traces_of(id: &str) -> Vec<PathBuf> {
+    let Some(library) = library() else { return vec![] };
+    let mut all = in_library(&library, id);
     for dir in [libc::_CS_DARWIN_USER_TEMP_DIR, libc::_CS_DARWIN_USER_CACHE_DIR].into_iter().filter_map(system_dir) {
         all.extend(in_temporary(&dir, id));
     }
@@ -176,7 +212,7 @@ fn in_temporary(dir: &Path, id: &str) -> Vec<PathBuf> {
         .flatten()
         .filter(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            name == id || name.starts_with("com.apple.WebKit.") && name.ends_with(&window) || id == PUBLISHED && is_old_temporary(&name)
+            name == id || name.starts_with("com.apple.WebKit.") && name.ends_with(&window) || id == OLD && is_old_temporary(&name)
         })
         .map(|e| e.path())
         .collect()
@@ -204,6 +240,12 @@ pub fn own_temporary(id: &str) -> Option<PathBuf> {
             // SAFETY: la señal 0 solo pregunta si el proceso sigue vivo.
             if pid.is_some_and(|p| p > 1 && unsafe { libc::kill(p, 0) } != 0) {
                 let _ = erase_one(&entry.path());
+            }
+        }
+        // Preferencias y cachés con el nombre antiguo: ya no las usa nadie.
+        for path in published.then(|| traces_of(OLD)).into_iter().flatten().filter(|p| !p.parent().is_some_and(|d| d.ends_with("Application Support"))) {
+            if !is_old_temporary(&path.file_name().unwrap_or_default().to_string_lossy()) {
+                let _ = erase_one(&path);
             }
         }
         for entry in fs::read_dir(&base).into_iter().flatten().flatten().filter(|_| published) {
@@ -241,9 +283,27 @@ mod tests {
         let mut found: Vec<_> = in_temporary(dir.path(), id).iter().map(|p| p.file_name().unwrap().to_str().unwrap().to_string()).collect();
         found.sort();
         assert_eq!(found, [id, "com.apple.WebKit.GPU+app.ejemplo.prueba"]);
-        assert_eq!(in_temporary(dir.path(), PUBLISHED).len(), 1);
+        assert_eq!(in_temporary(dir.path(), OLD).len(), 1);
+        assert!(in_temporary(dir.path(), PUBLISHED).is_empty());
+        assert_eq!((names(id), names(PUBLISHED)), (vec![id], vec![PUBLISHED, OLD]));
         let library = Path::new("/Users/x/Library");
         assert!(in_library(library, id).iter().all(|p| p.starts_with(library) && p.file_name().unwrap().to_str().unwrap().starts_with(id)));
+    }
+
+    #[test]
+    fn recoge_los_datos_del_nombre_antiguo_sin_pisar_los_nuevos() {
+        let dir = tempfile::tempdir().unwrap();
+        let (old, new) = (dir.path().join(OLD), dir.path().join(PUBLISHED));
+        assert!(adopt(dir.path()).is_err() && !new.exists());
+        fs::create_dir_all(old.join("motores")).unwrap();
+        fs::write(old.join("ajustes.json"), "antiguo").unwrap();
+        adopt(dir.path()).unwrap();
+        assert!(!old.exists() && new.join("motores").is_dir());
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("ajustes.json"), "otro").unwrap();
+        adopt(dir.path()).unwrap();
+        assert_eq!(fs::read_to_string(new.join("ajustes.json")).unwrap(), "antiguo");
+        assert!(old.join("ajustes.json").exists());
     }
 
     #[test]

@@ -9,7 +9,7 @@ use tempfile::TempDir;
 static OPEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 pub fn work_dir(destination: &Path) -> Result<TempDir> {
-    let dir = tempfile::Builder::new().prefix(".transmuta-").tempdir_in(destination)?;
+    let dir = tempfile::Builder::new().prefix(".convertbox-").tempdir_in(destination)?;
     let mut open = OPEN.lock().unwrap();
     open.retain(|d| d.exists());
     open.push(dir.path().into());

@@ -18,7 +18,7 @@ pub struct LibreOffice {
 }
 
 const MAX_IDLE: usize = 8;
-const PROFILE: &str = "transmuta-office-";
+const PROFILE: &str = "convertbox-office-";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Locale {

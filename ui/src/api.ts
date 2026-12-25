@@ -202,6 +202,7 @@ export const api = {
   /** Devuelve un trabajo, que avisa de su avance como los demás. */
   activateEngine: (id: string) => invoke<number>("activate_engine", { id }),
   removeEngine: (id: string) => invoke<void>("remove_engine", { id }),
+  removeModel: (id: string) => invoke<void>("remove_model", { id }),
   freeSpace: (engines: boolean, models: boolean) => invoke<void>("free_space", { engines, models }),
   uninstallInfo: () => invoke<{ bytes: number; app: string }>("uninstall_info"),
   /** Cierra la app y la borra, con todo lo que ha guardado. */

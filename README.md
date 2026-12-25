@@ -38,7 +38,7 @@ Los motores más pesados no vienen dentro. Cuando un archivo necesita uno, la ap
 | Office | Word, Excel y PowerPoint | 301 MB | 806 MB | [LibreOffice](https://www.libreoffice.org) |
 | Libros | EPUB, MOBI, AZW3 y PDF a Word | 419 MB | 972 MB | [Calibre](https://github.com/kovidgoyal/calibre) |
 
-La IA funciona en tu Mac con dos modelos, que se descargan de Hugging Face la primera vez que los usas:
+La IA funciona en tu Mac con dos modelos, que se descargan de Hugging Face cuando los activas en **Motores** o la primera vez que los usas:
 
 | Modelo | Para qué | Ocupa |
 |---|---|---|
@@ -48,7 +48,7 @@ La IA funciona en tu Mac con dos modelos, que se descargan de Hugging Face la pr
 Cada descarga se comprueba antes de usarla. No pide tu contraseña, no añade programas a Aplicaciones y no instala nada en el sistema. Todo queda en una sola carpeta:
 
 ```text
-~/Library/Application Support/app.transmuta.desktop
+~/Library/Application Support/app.convertbox.desktop
 ├── motores          los que has activado
 ├── modelos          los de IA
 ├── ajustes.json
@@ -59,7 +59,7 @@ Aparte, macOS guarda las preferencias y la caché de la ventana, como en cualqui
 
 ## Liberar espacio
 
-En **Motores** ves cuánto ocupa cada uno. **Quitar** borra uno, y **Liberar espacio** los borra todos, con los modelos de IA si quieres. Tus archivos no se tocan, y lo que quites se puede volver a activar.
+En **Motores** ves lo que se descarga y lo que ocupa en disco cada motor y cada modelo de IA. **Quitar** borra uno, y **Liberar espacio** los borra todos, con los modelos de IA si quieres. Tus archivos no se tocan, y lo que quites se puede volver a activar.
 
 ## Desinstalar sin dejar rastro
 
@@ -76,7 +76,7 @@ En **Motores** ves cuánto ocupa cada uno. **Quitar** borra uno, y **Liberar esp
 
 No se puede deshacer. macOS puede conservar unas carpetas temporales vacías con el nombre de la app: las protege el sistema y no ocupan nada.
 
-**Mejor no la arrastres a la Papelera sin más**: así solo se borra la app, y los motores y modelos siguen ocupando espacio. Si ya lo has hecho, en Finder pulsa **Ir → Ir a la carpeta…**, pega `~/Library/Application Support/app.transmuta.desktop` y borra esa carpeta. O vuelve a instalarla y desinstálala desde Ajustes.
+**Mejor no la arrastres a la Papelera sin más**: así solo se borra la app, y los motores y modelos siguen ocupando espacio. Si ya lo has hecho, en Finder pulsa **Ir → Ir a la carpeta…**, pega `~/Library/Application Support/app.convertbox.desktop` y borra esa carpeta. O vuelve a instalarla y desinstálala desde Ajustes.
 
 ## Actualizar
 

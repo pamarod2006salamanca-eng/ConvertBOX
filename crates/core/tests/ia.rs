@@ -1,12 +1,12 @@
 //! Transcripciones y recortes reales. Necesita FFmpeg, ImageMagick,
 //! whisper.cpp, las voces de macOS y los modelos: los de la app, o los de la
-//! carpeta `TRANSMUTA_MODELOS`.
+//! carpeta `CONVERTBOX_MODELOS`.
 #![cfg(target_os = "macos")]
 
 use std::{fs, path::{Path, PathBuf}, process::Command, sync::LazyLock, time::{Duration, Instant}};
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
-use transmuta_core::{
+use convertbox_core::{
     Error, JobContext,
     convert::Converter,
     locate,
@@ -15,8 +15,8 @@ use transmuta_core::{
 
 static CONVERTER: LazyLock<Converter> = LazyLock::new(Default::default);
 static AI: LazyLock<Ai> = LazyLock::new(|| {
-    let app = || PathBuf::from(std::env::var_os("HOME").unwrap()).join("Library/Application Support/app.transmuta.desktop/modelos");
-    Ai::new(std::env::var_os("TRANSMUTA_MODELOS").map_or_else(app, PathBuf::from))
+    let app = || PathBuf::from(std::env::var_os("HOME").unwrap()).join("Library/Application Support/app.convertbox.desktop/modelos");
+    Ai::new(std::env::var_os("CONVERTBOX_MODELOS").map_or_else(app, PathBuf::from))
 });
 const SPEECH: &str = "Buenos días a todos. Hoy vamos a hablar de cómo convertir archivos sin perder calidad. El primer paso consiste en elegir el formato adecuado.";
 

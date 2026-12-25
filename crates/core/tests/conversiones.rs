@@ -5,7 +5,7 @@ use std::{fs, path::{Path, PathBuf}, process::Command, sync::OnceLock, time::Dur
 use tempfile::TempDir;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
-use transmuta_core::{Error, JobContext, Options, Quality, convert::Converter, detect, formats, locate};
+use convertbox_core::{Error, JobContext, Options, Quality, convert::Converter, detect, formats, locate};
 
 const VIDEO: &[&str] = &["mp4", "mkv", "mov", "webm", "avi", "wmv", "flv", "mpg", "ts", "3gp"];
 const AUDIO: &[&str] = &["mp3", "m4a", "wav", "flac", "ogg", "opus", "aiff", "wma", "ac3"];
@@ -40,7 +40,7 @@ fn fixtures() -> &'static Path {
     .path()
 }
 
-async fn convert(input: &Path, to: &str, out: &Path, options: Options) -> transmuta_core::Result<Vec<PathBuf>> {
+async fn convert(input: &Path, to: &str, out: &Path, options: Options) -> convertbox_core::Result<Vec<PathBuf>> {
     Converter::default().convert(input, to, out, &options, &JobContext::silent()).await
 }
 
@@ -199,7 +199,7 @@ async fn redimensiona_sin_agrandar() {
 }
 
 fn is_clean(dir: &Path) -> bool {
-    fs::read_dir(dir).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().starts_with(".transmuta"))
+    fs::read_dir(dir).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().starts_with(".convertbox"))
 }
 
 #[tokio::test(flavor = "multi_thread")]

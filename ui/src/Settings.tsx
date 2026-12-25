@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { api, bytes, type AppSettings } from "./api";
 import { Choice } from "./Choice";
+import { Icon } from "./Icon";
 import type { Updates } from "./updates";
 
 export const SettingsContext = createContext<AppSettings>(null!);
@@ -21,6 +22,14 @@ export function Settings({ onChange, updates }: { onChange: (settings: AppSettin
   const settings = useContext(SettingsContext);
   const [error, setError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<{ bytes: number } | null>(null);
+  /** «Borrar todo» sale donde estaba «Desinstalar»: espera un poco, para que un doble clic no lo pulse. */
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    setArmed(false);
+    if (!leaving) return;
+    const timer = setTimeout(() => setArmed(true), 1000);
+    return () => clearTimeout(timer);
+  }, [leaving]);
 
   async function change(part: Partial<AppSettings>) {
     const next = { ...settings, ...part };
@@ -81,14 +90,12 @@ export function Settings({ onChange, updates }: { onChange: (settings: AppSettin
             <button className="folder" onClick={() => api.showLicenses().catch((e) => setError(String(e)))}>Ver avisos</button>
           </div>
         ))}
-        {row("Desinstalar", "Borra la app, los motores y todo lo que ha guardado", (
-          <div className="status">
-            <button className="folder" disabled={!!leaving} onClick={() => api.uninstallInfo().then(setLeaving, (e) => setError(String(e)))}>Desinstalar ConvertBOX</button>
-          </div>
-        ))}
       </ul>
-      {leaving && (
-        <div className="notice" role="alertdialog" aria-label="Desinstalar ConvertBOX">
+      {found?.notes && <p className="hint notes">{`Novedades de la ${found.version}\n${found.notes}`}</p>}
+      {updates.error && <p className="error" role="alert">{updates.error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {leaving ? (
+        <div key="sure" className="notice peril" role="alertdialog" aria-label="Desinstalar ConvertBOX">
           <p>
             <strong>¿Borrar ConvertBOX y todo lo suyo? Se recuperan {bytes(leaving.bytes)}.</strong>{" "}
             Se borran la app, los motores activados, los modelos de IA, los ajustes, el historial y los temporales. Tus archivos convertidos y descargados se quedan. No se puede deshacer.
@@ -96,6 +103,7 @@ export function Settings({ onChange, updates }: { onChange: (settings: AppSettin
           <button autoFocus className="secondary" onClick={() => setLeaving(null)}>Cancelar</button>
           <button
             className="danger"
+            disabled={!armed}
             onClick={() => api.uninstall().catch((e) => {
               setLeaving(null);
               setError(String(e));
@@ -104,10 +112,15 @@ export function Settings({ onChange, updates }: { onChange: (settings: AppSettin
             Borrar todo
           </button>
         </div>
+      ) : (
+        <div className="notice peril">
+          <p>
+            <strong>Desinstalar</strong>
+            <small>Borra la app, los motores y todo lo que ha guardado</small>
+          </p>
+          <button className="danger" onClick={() => api.uninstallInfo().then(setLeaving, (e) => setError(String(e)))}><Icon name="trash" />Desinstalar ConvertBOX…</button>
+        </div>
       )}
-      {found?.notes && <p className="hint notes">{`Novedades de la ${found.version}\n${found.notes}`}</p>}
-      {updates.error && <p className="error" role="alert">{updates.error}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
     </div>
   );
 }

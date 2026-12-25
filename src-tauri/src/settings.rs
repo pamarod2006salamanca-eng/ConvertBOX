@@ -3,7 +3,7 @@
 use crate::history;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, sync::Mutex};
-use transmuta_core::Quality;
+use convertbox_core::Quality;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn se_guardan_y_una_carpeta_perdida_no_estorba() {
-        let dir = std::env::temp_dir().join(format!("transmuta-ajustes-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("convertbox-ajustes-{}", std::process::id()));
         let (file, lost) = (dir.join("ajustes.json"), dir.join("perdida"));
         fs::create_dir_all(&lost).unwrap();
         let settings = Settings { out_dir: Some(lost.clone()), downloads_dir: Some(dir.clone()), theme: Theme::Dark, notify: false, ..Default::default() };

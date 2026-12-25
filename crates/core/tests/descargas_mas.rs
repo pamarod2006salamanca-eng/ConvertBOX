@@ -11,7 +11,7 @@ use std::{
     sync::Arc,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use transmuta_core::{
+use convertbox_core::{
     JobContext,
     convert::Converter,
     locate,

@@ -159,7 +159,7 @@ select:disabled { opacity: .55; }
 .primary { height: 34px; padding: 0 18px; border: 0; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-weight: 640; white-space: nowrap; box-shadow: inset 0 1px 0 rgb(255 255 255 / .65), inset 0 -1px 0 rgb(0 0 0 / .12); }
 .primary:hover:not(:disabled) { background: var(--accent-hover); }
 .danger { height: 34px; padding: 0 18px; border: 0; border-radius: 99px; background: light-dark(#c62f2f, #d64545); color: #fff; font-weight: 640; white-space: nowrap; }
-.danger:hover { background: light-dark(#ad2424, #e05555); }
+.danger:hover:enabled { background: light-dark(#ad2424, #e05555); }
 .primary:disabled { background: var(--control); color: var(--muted); box-shadow: inset 0 0 0 1px var(--edge); }
 
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: auto; padding: 11px 12px; }
@@ -325,3 +325,26 @@ aside .segmented button { flex: 1; padding-inline: 6px; }
 .section { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .section input[type="checkbox"] { margin: 0; accent-color: var(--accent-ink); }
 .section input[type="text"] { height: 30px; width: 78px; padding: 0 10px; font: inherit; font-variant-numeric: tabular-nums; color: var(--ink); border: 0; border-radius: 99px; background: var(--control); box-shadow: inset 0 0 0 1px var(--edge); }
+
+/* Motores: quitar, y cuánto se descarga y cuánto ocupa. */
+.motors { flex: 1; min-height: 0; overflow-y: auto; }
+.motors .files { overflow: visible; }
+.motors h2 { margin: 16px 14px 7px; font-size: 13px; font-weight: 620; color: var(--muted); }
+.motors .hint { padding-top: 14px; }
+.motors .status { align-items: center; gap: 12px; }
+.motors .status button { min-width: 96px; height: 30px; padding: 0 13px; }
+.size { text-align: right; line-height: 1.3; }
+.size b { font-weight: 620; color: var(--ink); }
+.size small { display: block; }
+.total { margin-right: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.take-off, .danger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.take-off .icon, .danger .icon { width: 15px; height: 15px; }
+.take-off { border: 0; border-radius: 99px; background: light-dark(rgb(198 47 47 / .13), rgb(255 110 100 / .19)); box-shadow: inset 0 0 0 1px light-dark(rgb(198 47 47 / .20), rgb(255 130 120 / .24)), inset 0 1px 0 var(--rim-low); color: var(--bad); font-weight: 620; white-space: nowrap; }
+.take-off:hover:enabled { background: light-dark(rgb(198 47 47 / .22), rgb(255 110 100 / .30)); }
+.take-off:disabled { opacity: .5; }
+
+/* Lo que no se puede deshacer: el mismo cristal, teñido de rojo. */
+.notice.peril { margin: 12px 0 0; background: linear-gradient(155deg, light-dark(rgb(255 222 218 / .88), rgb(255 90 80 / .22)), light-dark(rgb(255 205 200 / .58), rgb(255 90 80 / .10))); box-shadow: inset 0 0 0 1px light-dark(rgb(198 47 47 / .30), rgb(255 120 110 / .34)), inset 1px 1px 0 var(--rim-low); }
+.peril small { display: block; color: var(--muted); }
+.danger { box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), inset 0 -1px 0 rgb(0 0 0 / .14); }
+.danger:disabled { opacity: .5; }

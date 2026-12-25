@@ -1,6 +1,6 @@
 //! Modelos de IA: se descargan una vez, con su huella comprobada.
 
-use crate::{Error, JobContext, Result, fetch::{self, File}};
+use crate::{Error, JobContext, Result, fetch::{self, File}, packages};
 use serde::Serialize;
 use std::{fs, path::PathBuf};
 use tokio::sync::Mutex;
@@ -86,10 +86,13 @@ impl Models {
         Ok(model.files.iter().map(|f| self.dir.join(f.name)).collect())
     }
 
-    /// Borra lo descargado, también lo que quedó a medias.
-    pub fn remove(&self) -> Result<()> {
+    /// Borra un modelo, o todos, también lo que quedó a medias.
+    pub fn remove(&self, id: Option<&str>) -> Result<()> {
+        if let Some(id) = id {
+            find(id)?;
+        }
         let _turn = self.downloading.try_lock().map_err(|_| Error::Invalid("Hay un modelo descargándose.".into()))?;
-        for file in MODELS.iter().flat_map(|m| m.files) {
+        for file in MODELS.iter().filter(|m| id.is_none_or(|id| id == m.id)).flat_map(|m| m.files) {
             for name in [file.name.to_string(), format!("{}.part", file.name)] {
                 match fs::remove_file(self.dir.join(name)) {
                     Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
@@ -108,6 +111,9 @@ impl Models {
         };
         fs::create_dir_all(&self.dir)?;
         let total: u64 = model.files.iter().map(|f| f.bytes).sum();
+        let got = |f: &File<'_>| [f.name.to_string(), format!("{}.part", f.name)].iter().filter_map(|n| self.dir.join(n).metadata().ok()).map(|m| m.len()).max();
+        let lacking = model.files.iter().map(|f| f.bytes.saturating_sub(got(f).unwrap_or(0))).sum();
+        packages::check_space(&self.dir, lacking)?;
         let mut before = 0;
         for file in model.files {
             if !self.has(file) {
@@ -143,7 +149,11 @@ mod tests {
         for name in ["birefnet-lite.onnx", "birefnet-lite.onnx.part", "otro.txt"] {
             fs::write(dir.path().join(name), "x").unwrap();
         }
-        models.remove().unwrap();
+        fs::write(dir.path().join("ggml-silero-v6.2.0.bin"), "x").unwrap();
+        assert!(models.remove(Some("otro")).is_err());
+        models.remove(Some(VOICE)).unwrap();
+        assert!(!dir.path().join("ggml-silero-v6.2.0.bin").exists() && dir.path().join("birefnet-lite.onnx").exists());
+        models.remove(None).unwrap();
         let left: Vec<_> = fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(left, ["otro.txt"]);
     }

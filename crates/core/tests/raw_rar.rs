@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::LazyLock,
 };
-use transmuta_core::{Error, JobContext, Options, convert::Converter, detect};
+use convertbox_core::{Error, JobContext, Options, convert::Converter, detect};
 
 static CONVERTER: LazyLock<Converter> = LazyLock::new(Default::default);
 
@@ -61,7 +61,7 @@ fn dng(orientation: u16) -> Vec<u8> {
         (258, 3, short(&[16])),
         (259, 3, short(&[1])),
         (262, 3, short(&[32803])),
-        (271, 2, b"Transmuta\0".to_vec()),
+        (271, 2, b"ConvertBOX\0".to_vec()),
         (272, 2, b"Prueba\0".to_vec()),
         (273, 4, long(0)), // Dónde empiezan los píxeles: se rellena abajo.
         (274, 3, short(&[orientation])),
@@ -73,7 +73,7 @@ fn dng(orientation: u16) -> Vec<u8> {
         (33422, 1, vec![0, 1, 1, 2]),
         (50706, 1, vec![1, 4, 0, 0]),
         (50707, 1, vec![1, 1, 0, 0]),
-        (50708, 2, b"Transmuta Prueba\0".to_vec()),
+        (50708, 2, b"ConvertBOX Prueba\0".to_vec()),
         (50714, 3, short(&[0])),
         (50717, 4, long(65535)),
         (50721, 10, ratio(&matrix)),

@@ -171,7 +171,7 @@ async fn read_info(path: &Path, ctx: &JobContext) -> Result<Info> {
 /// sabe abrir el archivo.
 pub async fn preview(converter: &Converter, path: &Path, at: f64, ctx: &JobContext) -> Result<Vec<u8>> {
     let format = editable(path)?;
-    let dir = tempfile::Builder::new().prefix("transmuta-editar-").tempdir()?;
+    let dir = tempfile::Builder::new().prefix("convertbox-editar-").tempdir()?;
     let file = match format.category {
         Category::Image => photo::preview(converter, path, dir.path(), ctx).await,
         _ => media::frame(path, at, 1280, dir.path(), ctx).await,
@@ -181,7 +181,7 @@ pub async fn preview(converter: &Converter, path: &Path, at: f64, ctx: &JobConte
 
 /// Fotogramas repartidos por todo el vídeo, o la onda de un audio.
 pub async fn strip(path: &Path, count: usize, ctx: &JobContext) -> Result<Vec<Vec<u8>>> {
-    let dir = tempfile::Builder::new().prefix("transmuta-editar-").tempdir()?;
+    let dir = tempfile::Builder::new().prefix("convertbox-editar-").tempdir()?;
     media::strip(path, count, dir.path(), ctx).await
 }
 

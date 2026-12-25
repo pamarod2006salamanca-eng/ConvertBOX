@@ -24,7 +24,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
-use transmuta_core::{
+use convertbox_core::{
     JobContext,
     convert::{Converter, Target},
     detect,
@@ -351,6 +351,12 @@ async fn remove_engine(id: String, queue: State<'_, Queue>) -> Result<(), String
     packages::remove(&id).await.map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn remove_model(id: String, queue: State<'_, Queue>, ai: State<'_, Arc<Ai>>) -> Result<(), String> {
+    idle(&queue)?;
+    ai.models.remove(Some(&id)).map_err(|e| e.to_string())
+}
+
 /// Quita los motores activados, los modelos de IA o ambos.
 #[tauri::command]
 async fn free_space(engines: bool, models: bool, queue: State<'_, Queue>, ai: State<'_, Arc<Ai>>) -> Result<(), String> {
@@ -359,7 +365,7 @@ async fn free_space(engines: bool, models: bool, queue: State<'_, Queue>, ai: St
         packages::remove_all().await.map_err(|e| e.to_string())?;
     }
     if models {
-        ai.models.remove().map_err(|e| e.to_string())?;
+        ai.models.remove(None).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -459,6 +465,8 @@ fn main() {
     }
     let context = tauri::generate_context!();
     #[cfg(target_os = "macos")]
+    uninstall::adopt_old(&context.config().identifier);
+    #[cfg(target_os = "macos")]
     let temporary = uninstall::own_temporary(&context.config().identifier);
     #[cfg(not(target_os = "macos"))]
     let temporary: Option<PathBuf> = None;
@@ -490,7 +498,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, activate_engine, remove_engine, free_space, uninstall::uninstall_info, uninstall::uninstall, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, edit_join, ai_status, ai_download, ai_run, ai_text, reveal, open_result, show_licenses, take_opened, clipboard::copied, history, clear_history, settings, set_settings, update::version, update::check_update, update::install_update
+            inspect, estimate, submit, cancel, pick_files, pick_folder, engines, activate_engine, remove_engine, remove_model, free_space, uninstall::uninstall_info, uninstall::uninstall, preview_link, download_links, pdf_info, pdf_thumbnails, pdf_run, edit_info, edit_preview, edit_strip, edit_run, edit_join, ai_status, ai_download, ai_run, ai_text, reveal, open_result, show_licenses, take_opened, clipboard::copied, history, clear_history, settings, set_settings, update::version, update::check_update, update::install_update
         ])
         .build(context)
         .expect("no se pudo abrir la ventana")

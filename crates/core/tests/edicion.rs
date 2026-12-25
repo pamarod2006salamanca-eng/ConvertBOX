@@ -5,7 +5,7 @@ use std::{fs, path::{Path, PathBuf}, process::Command, sync::{Arc, LazyLock}, ti
 use tempfile::TempDir;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
-use transmuta_core::{Error, JobContext, Quality, convert::Converter, locate, tools::edit::{self, Crop, Edits, Request, Sound}};
+use convertbox_core::{Error, JobContext, Quality, convert::Converter, locate, tools::edit::{self, Crop, Edits, Request, Sound}};
 
 static CONVERTER: LazyLock<Arc<Converter>> = LazyLock::new(Default::default);
 const ORIENTATION: &[u8] = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";

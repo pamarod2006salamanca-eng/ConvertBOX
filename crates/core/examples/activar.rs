@@ -1,6 +1,6 @@
-//! Activa motores para las pruebas: cargo run -p transmuta-core --example activar -- libreoffice calibre
+//! Activa motores para las pruebas: cargo run -p convertbox-core --example activar -- libreoffice calibre
 
-use transmuta_core::{JobContext, packages};
+use convertbox_core::{JobContext, packages};
 
 #[tokio::main]
 async fn main() {

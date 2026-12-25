@@ -274,7 +274,7 @@ impl Drop for Disk {
     }
 }
 
-fn check_space(dir: &Path, needed: u64) -> Result<()> {
+pub(crate) fn check_space(dir: &Path, needed: u64) -> Result<()> {
     // Un poco de margen, para no dejar el disco a cero.
     let needed = needed + 200_000_000;
     match free_space(dir) {

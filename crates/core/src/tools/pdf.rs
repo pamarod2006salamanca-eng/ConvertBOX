@@ -150,13 +150,13 @@ impl Action {
 
 /// Páginas, protección y firma de un PDF.
 pub async fn info(source: &Source, ctx: &JobContext) -> Result<Info> {
-    let dir = tempfile::Builder::new().prefix("transmuta-pdf-").tempdir()?;
+    let dir = tempfile::Builder::new().prefix("convertbox-pdf-").tempdir()?;
     read_info(source, dir.path(), ctx).await
 }
 
 /// Miniaturas PNG de `count` páginas a partir de `first`.
 pub async fn thumbnails(source: &Source, first: usize, count: usize, side: u32, ctx: &JobContext) -> Result<Vec<Vec<u8>>> {
-    let dir = tempfile::Builder::new().prefix("transmuta-pdf-").tempdir()?;
+    let dir = tempfile::Builder::new().prefix("convertbox-pdf-").tempdir()?;
     let info = read_info(source, dir.path(), ctx).await?;
     let last = (first + count - 1).min(info.pages);
     let (mut pdf, mut from) = (dir.path().join("plain.pdf"), first);

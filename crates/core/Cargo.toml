@@ -1,5 +1,5 @@
 [package]
-name = "transmuta-core"
+name = "convertbox-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

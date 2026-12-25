@@ -40,7 +40,7 @@ def textos(carpeta, licencia):
 
 
 def piezas():
-    arbol = cargo("tree", "--locked", "-p", "transmuta", "-e", "normal", "--target", DESTINO, "--prefix", "none", "--format", "{p}")
+    arbol = cargo("tree", "--locked", "-p", "convertbox-app", "-e", "normal", "--target", DESTINO, "--prefix", "none", "--format", "{p}")
     usadas = {tuple(l.split()[:2]) for l in arbol.splitlines() if l.strip()}
     paquetes = json.loads(cargo("metadata", "--locked", "--format-version", "1", "--filter-platform", DESTINO))["packages"]
     propios = {p["name"]: p for p in paquetes if (p["name"], "v" + p["version"]) in usadas and p["source"]}

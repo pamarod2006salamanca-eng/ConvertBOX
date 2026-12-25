@@ -5,7 +5,7 @@
 //! Usa una carpeta de datos propia, para no tocar los motores de otras pruebas.
 
 use std::{fs, path::Path, time::Duration};
-use transmuta_core::{Error, JobContext, locate, packages};
+use convertbox_core::{Error, JobContext, locate, packages};
 
 fn status(id: &str) -> packages::Status {
     packages::status().into_iter().find(|s| s.package.id == id).unwrap()

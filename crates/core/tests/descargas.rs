@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 use tokio_util::sync::CancellationToken;
-use transmuta_core::{
+use convertbox_core::{
     Error, JobContext, locate,
     tools::download::{Downloader, Format, Preview, Request, Section, SubtitleChoice},
 };

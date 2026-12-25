@@ -10,7 +10,7 @@ use std::{
 };
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
-use transmuta_core::{Error, JobContext, Options, convert::Converter, detect, formats, locate};
+use convertbox_core::{Error, JobContext, Options, convert::Converter, detect, formats, locate};
 
 /// Compartido por todas las pruebas, para que el reparto de núcleos sea real.
 static CONVERTER: LazyLock<Arc<Converter>> = LazyLock::new(Default::default);
@@ -312,7 +312,7 @@ async fn gz_de_un_solo_archivo_y_carpeta_sin_duplicar() {
 }
 
 fn is_clean(dir: &Path) -> bool {
-    fs::read_dir(dir).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().starts_with(".transmuta"))
+    fs::read_dir(dir).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().starts_with(".convertbox"))
 }
 
 #[tokio::test(flavor = "multi_thread")]

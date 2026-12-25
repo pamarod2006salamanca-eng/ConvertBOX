@@ -630,6 +630,63 @@ dependencies = [
 ]
 
 [[package]]
+name = "convertbox-app"
+version = "1.2.0"
+dependencies = [
+ "base64 0.22.1",
+ "convertbox-core",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tauri-plugin-updater",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "convertbox-core"
+version = "1.2.0"
+dependencies = [
+ "async-trait",
+ "csv",
+ "encoding_rs",
+ "fast_image_resize",
+ "fontdb",
+ "image",
+ "img-parts",
+ "infer",
+ "libc",
+ "mozjpeg",
+ "objc2",
+ "objc2-core-video",
+ "objc2-foundation",
+ "objc2-vision",
+ "ort",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "url",
+ "webp",
+ "zip",
+]
+
+[[package]]
 name = "cookie"
 version = "0.18.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5130,63 +5187,6 @@ name = "tracing-core"
 version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
-
-[[package]]
-name = "transmuta"
-version = "1.2.0"
-dependencies = [
- "base64 0.22.1",
- "libc",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tauri-plugin-updater",
- "tempfile",
- "tokio",
- "tokio-util",
- "transmuta-core",
-]
-
-[[package]]
-name = "transmuta-core"
-version = "1.2.0"
-dependencies = [
- "async-trait",
- "csv",
- "encoding_rs",
- "fast_image_resize",
- "fontdb",
- "image",
- "img-parts",
- "infer",
- "libc",
- "mozjpeg",
- "objc2",
- "objc2-core-video",
- "objc2-foundation",
- "objc2-vision",
- "ort",
- "roxmltree",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "toml",
- "url",
- "webp",
- "zip",
-]
 
 [[package]]
 name = "tray-icon"

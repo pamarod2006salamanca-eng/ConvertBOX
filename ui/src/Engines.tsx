@@ -1,27 +1,41 @@
-import { useEffect, useState } from "react";
-import { api, bytes, type AiStatus, type Engine } from "./api";
-import { doing, useMotors } from "./motors";
+import { useState } from "react";
+import { api, bytes } from "./api";
+import { Icon } from "./Icon";
+import { doing, downloading, MODELS, useMotors } from "./motors";
 
-const USES: Record<string, string> = { voz: "Transcribir", fondo: "Quitar fondos" };
+/** Un motor o un modelo de IA: para quien usa la app son lo mismo. */
+interface Item {
+  id: string;
+  label: string;
+  purpose: string;
+  download: number;
+  disk: number;
+  own: boolean;
+  /** Dónde está, si ya lo tenía el equipo. */
+  elsewhere?: string | null;
+  doing: (progress: number) => string;
+  remove: () => Promise<void>;
+}
+
+const sum = (items: Item[]) => items.reduce((total, i) => total + i.disk, 0);
 
 export function Engines() {
-  const { engines, active, errors, activate, cancel, reload } = useMotors();
-  const [ai, setAi] = useState<AiStatus | null>(null);
+  const { engines, ai, active, errors, activate, cancel, reload } = useMotors();
   const [error, setError] = useState<string | null>(null);
   /** Lo que se está quitando, para no pulsar dos veces. */
   const [removing, setRemoving] = useState(false);
   const [asking, setAsking] = useState(false);
   const [withModels, setWithModels] = useState(false);
-  const look = () => void api.aiStatus().then(setAi, (e) => setError(String(e)));
-  useEffect(look, []);
 
-  const optional = engines.filter((e) => !e.included);
-  const own = optional.filter((e) => e.own);
-  const models = ai?.models.filter((m) => m.ready) ?? [];
-  const sum = (sizes: number[]) => sizes.reduce((a, b) => a + b, 0);
-  const engineBytes = sum(own.map((e) => e.disk));
-  const modelBytes = sum(models.map((m) => m.bytes));
-  const free = (own.length ? engineBytes : 0) + (withModels || !own.length ? modelBytes : 0);
+  const included = engines.filter((e) => e.included).length;
+  const motors: Item[] = engines.filter((e) => !e.included).map((e) => ({ ...e, elsewhere: e.own ? null : e.path, doing, remove: () => api.removeEngine(e.id) }));
+  const models: Item[] = (ai?.models ?? []).map((m) => ({
+    ...MODELS[m.id], id: m.id, download: m.bytes, disk: m.bytes, own: m.ready, doing: downloading, remove: () => api.removeModel(m.id),
+  }));
+  const own = motors.filter((e) => e.own);
+  const ownModels = models.filter((m) => m.own);
+  const used = sum(own) + sum(ownModels);
+  const free = sum(own) + (withModels || !own.length ? sum(ownModels) : 0);
 
   async function remove(action: () => Promise<void>) {
     setRemoving(true);
@@ -32,12 +46,11 @@ export function Engines() {
       setError(String(e));
     }
     await reload();
-    look();
     setRemoving(false);
     setAsking(false);
   }
 
-  const row = (e: Engine) => {
+  const row = (e: Item) => {
     const progress = active[e.id];
     return (
       <li key={e.id}>
@@ -48,20 +61,20 @@ export function Engines() {
         <div className="status" aria-live="polite">
           {progress !== undefined ? (
             <>
-              {doing(progress)}
-              <button className="link" onClick={() => cancel(e.id)}>Cancelar</button>
+              {e.doing(progress)}
+              <button className="secondary" aria-label={`Cancelar ${e.label}`} onClick={() => cancel(e.id)}>Cancelar</button>
             </>
           ) : e.own ? (
             <>
-              {bytes(e.disk)}
-              <button className="link" disabled={removing} onClick={() => remove(() => api.removeEngine(e.id))}>Quitar</button>
+              <span className="size"><b>{bytes(e.disk)}</b><small>en tu disco</small></span>
+              <button className="take-off" aria-label={`Quitar ${e.label}`} disabled={removing} onClick={() => remove(e.remove)}><Icon name="trash" />Quitar</button>
             </>
-          ) : e.path ? (
-            <span title={e.path}>Ya estaba en tu Mac</span>
+          ) : e.elsewhere ? (
+            <span title={e.elsewhere}>Ya estaba en tu Mac</span>
           ) : (
             <>
-              <span title={`Al activarlo ocupa ${bytes(e.disk)}`}>{bytes(e.download)}</span>
-              <button className="secondary" onClick={() => activate(e.id)}>Activar</button>
+              <span className="size">Descarga {bytes(e.download)}<small>Ocupará {bytes(e.disk)}</small></span>
+              <button className="secondary" aria-label={`Activar ${e.label}`} onClick={() => activate(e.id)}>Activar</button>
             </>
           )}
         </div>
@@ -73,10 +86,13 @@ export function Engines() {
     <div className="page">
       <header data-tauri-drag-region="deep">
         <h1>Motores</h1>
-        {engineBytes + modelBytes > 0 && !asking && (
-          <button className="quiet" onClick={() => { setWithModels(!own.length); setAsking(true); }}>
-            Liberar espacio
-          </button>
+        {used > 0 && !asking && (
+          <>
+            <span className="total">Ocupan {bytes(used)} en tu disco</span>
+            <button className="quiet" onClick={() => { setWithModels(!own.length); setAsking(true); }}>
+              Liberar espacio
+            </button>
+          </>
         )}
       </header>
       {asking && (
@@ -90,44 +106,33 @@ export function Engines() {
           <button className="primary" disabled={removing} onClick={() => remove(() => api.freeSpace(own.length > 0, withModels))}>
             {removing ? "Liberando…" : "Liberar"}
           </button>
-          {own.length > 0 && models.length > 0 && (
+          {own.length > 0 && ownModels.length > 0 && (
             <label className="check">
               <input type="checkbox" checked={withModels} onChange={(e) => setWithModels(e.target.checked)} />
-              También los modelos de IA, {bytes(modelBytes)}
+              También los modelos de IA, {bytes(sum(ownModels))}
             </label>
           )}
         </div>
       )}
-      <ul className="files engines">
-        <li>
-          <div className="name">
-            <span>Incluidos</span>
-            <small>Vídeo, audio, fotos, PDF, comprimidos, datos e IA</small>
-          </div>
-          <div className="status ok">Listos</div>
-        </li>
-        {optional.map(row)}
-        {ai && (
+      <div className="motors">
+        <ul className="files engines">
           <li>
             <div className="name">
-              <span>Modelos de IA</span>
-              <small>{ai.models.map((m) => USES[m.id] ?? m.label).join(" y ")}. Se descargan al usarlos</small>
+              <span>Incluidos en la app</span>
+              <small>Vídeo, audio, fotos, PDF, comprimidos y voz</small>
             </div>
-            <div className="status">
-              {models.length > 0 ? (
-                <>
-                  {bytes(modelBytes)}
-                  <button className="link" disabled={removing} onClick={() => remove(() => api.freeSpace(false, true))}>Quitar</button>
-                </>
-              ) : "Sin descargar"}
-            </div>
+            <div className="status ok">{included} motores listos</div>
           </li>
-        )}
-      </ul>
-      {error && <p className="error" role="alert">{error}</p>}
-      <p className="hint">
-        Activa solo lo que uses: funciona en tu Mac, sin enviar tus archivos a ningún sitio. Para borrar la app con todo lo suyo, usa Desinstalar, en Ajustes.
-      </p>
+        </ul>
+        <h2>Actívalos si los necesitas</h2>
+        <ul className="files engines">{motors.map(row)}</ul>
+        <h2>Modelos de IA</h2>
+        <ul className="files engines">{models.map(row)}</ul>
+        {error && <p className="error" role="alert">{error}</p>}
+        <p className="hint">
+          Todo funciona en tu Mac, sin enviar tus archivos a ningún sitio. Para borrar la app con todo lo suyo, ve a Ajustes.
+        </p>
+      </div>
     </div>
   );
 }

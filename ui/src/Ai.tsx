@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { api, basename, bytes, on, useDrop, type AiAction, type AiRequest, type AiStatus, type Backdrop, type Category, type Job } from "./api";
+import { api, basename, bytes, on, useDrop, type AiAction, type AiRequest, type Backdrop, type Category, type Job } from "./api";
 import { Choice } from "./Choice";
 import { JobRow } from "./JobRow";
+import { downloading, MODELS, useMotors } from "./motors";
 import { useSetting } from "./Settings";
 
 interface Item {
@@ -45,9 +46,7 @@ export function Ai({ active, incoming }: { active: boolean; incoming: string[] }
   const [jobs, setJobs] = useState<Record<number, Job>>({});
   const [outDir, setOutDir] = useSetting("outDir");
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<AiStatus | null>(null);
-  /** Trabajo que descarga cada modelo. */
-  const [fetching, setFetching] = useState<Record<string, number>>({});
+  const { ai: status, active: fetching, errors, activate, cancel } = useMotors();
   const [result, setResult] = useState<Result | null>(null);
   /** El único trabajo que se acaba de pedir: al terminar se enseña solo. */
   const waiting = useRef<number | null>(null);
@@ -66,22 +65,6 @@ export function Ai({ active, incoming }: { active: boolean; incoming: string[] }
   const dragging = useDrop(active, (paths) => void add(paths));
   useEffect(() => void add(incoming), [incoming]);
   useEffect(() => on<{ id: number } & Job>("job", ({ id, ...job }) => setJobs((old) => ({ ...old, [id]: job as Job }))), []);
-  // Al volver, por si se han quitado los modelos desde Motores.
-  useEffect(() => {
-    if (active || !status) void api.aiStatus().then(setStatus, (e) => setError(String(e)));
-  }, [active]);
-
-  // Un modelo recién descargado ya se puede usar.
-  useEffect(() => {
-    for (const [model, id] of Object.entries(fetching)) {
-      const job = jobs[id];
-      if (!job || job.state === "running") continue;
-      setFetching(({ [model]: _, ...rest }) => rest);
-      if (job.state === "failed") setError(job.error);
-      void api.aiStatus().then(setStatus);
-    }
-  }, [jobs, fetching]);
-
   useEffect(() => {
     const row = rows.find((r) => r.id === waiting.current);
     const job = row && jobs[row.id];
@@ -121,8 +104,7 @@ export function Ai({ active, incoming }: { active: boolean; incoming: string[] }
   const listens = tool === "transcribe" || (tool === "subtitle" && !subtitles);
   const model = status?.models.find((m) => m.id === (listens ? "voz" : tool === "background" && !fast ? "fondo" : ""));
   const lacking = model && !model.ready ? model : null;
-  const download = lacking ? fetching[lacking.id] : undefined;
-  const downloading = download === undefined ? undefined : (jobs[download] ?? { state: "running", progress: 0 });
+  const progress = lacking ? fetching[lacking.id] : undefined;
 
   function action(): AiAction {
     switch (tool) {
@@ -253,25 +235,18 @@ export function Ai({ active, incoming }: { active: boolean; incoming: string[] }
       {lacking && (
         <div className="notice">
           <p>
-            {downloading?.state === "running"
-              ? `Descargando el modelo ${lacking.label}: ${Math.round(downloading.progress * 100)} % de ${bytes(lacking.bytes)}`
-              : `La primera vez hay que descargar el modelo ${lacking.label}: ${bytes(lacking.bytes)}. Después funciona sin Internet.`}
+            <strong>Hace falta el modelo de IA «{MODELS[lacking.id]?.label ?? lacking.label}».</strong>{" "}
+            {progress === undefined
+              ? `Descarga ${bytes(lacking.bytes)} y ocupa lo mismo en disco. Solo hay que hacerlo una vez, y se puede quitar en Motores.`
+              : `${downloading(progress)}.`}
+            {errors[lacking.id] && <span className="bad">{errors[lacking.id]}</span>}
           </p>
-          {download !== undefined ? (
-            <button className="secondary" onClick={() => void api.cancel(download)}>Cancelar</button>
+          {progress === undefined ? (
+            <button className="primary" onClick={() => activate(lacking.id)}>Descargar</button>
           ) : (
-            <button
-              className="primary"
-              onClick={async () => {
-                setError(null);
-                const id = await api.aiDownload(lacking.id);
-                setFetching((old) => ({ ...old, [lacking.id]: id }));
-              }}
-            >
-              Descargar
-            </button>
+            <button className="secondary" onClick={() => cancel(lacking.id)}>Cancelar</button>
           )}
-          {downloading?.state === "running" && <progress value={downloading.progress} aria-label="Descarga del modelo" />}
+          {progress !== undefined && <progress value={progress} aria-label="Descarga del modelo" />}
         </div>
       )}
 

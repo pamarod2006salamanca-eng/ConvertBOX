@@ -1,7 +1,7 @@
 //! La estimación del tamaño, comparada con lo que ocupa el resultado real.
 
 use std::{path::Path, process::Command, time::Instant};
-use transmuta_core::{JobContext, Options, Quality, convert::Converter, locate};
+use convertbox_core::{JobContext, Options, Quality, convert::Converter, locate};
 
 fn ffmpeg(dir: &Path, args: &[&str]) {
     let done = Command::new(locate::find("ffmpeg", "ffmpeg").unwrap()).current_dir(dir).args(["-v", "error"]).args(args).status().unwrap();
